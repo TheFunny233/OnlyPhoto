@@ -67,8 +67,13 @@
     return data;
   }
 
+  let loadedSource;
+  let loadingImage;
+
   function loadImage(src) {
-    return new Promise(function (resolve, reject) {
+    if (src === loadedSource && loadingImage) return loadingImage;
+    loadedSource = src;
+    const request = new Promise(function (resolve, reject) {
       const img = new Image();
       img.crossOrigin = 'anonymous';
       img.onload = function () {
@@ -79,16 +84,25 @@
       };
       img.src = src;
     });
+    loadingImage = request;
+    request.catch(function () {
+      if (loadingImage === request) loadingImage = undefined;
+    });
+    return request;
   }
 
-  async function renderToCanvas(canvas, src, recipe) {
+  async function renderToCanvas(canvas, src, recipe, maxEdge = Infinity) {
     const img = await loadImage(src);
     const rect = cropRect(recipe.crop, img.naturalWidth, img.naturalHeight);
-    canvas.width = rect.width;
-    canvas.height = rect.height;
+    const scale = Math.min(1, maxEdge / Math.max(rect.width, rect.height));
+    const width = Math.max(1, Math.round(rect.width * scale));
+    const height = Math.max(1, Math.round(rect.height * scale));
+    if (canvas.width !== width) canvas.width = width;
+    if (canvas.height !== height) canvas.height = height;
     const ctx = canvas.getContext('2d');
-    ctx.drawImage(img, rect.left, rect.top, rect.width, rect.height, 0, 0, rect.width, rect.height);
-    const imageData = ctx.getImageData(0, 0, rect.width, rect.height);
+    ctx.clearRect(0, 0, width, height);
+    ctx.drawImage(img, rect.left, rect.top, rect.width, rect.height, 0, 0, width, height);
+    const imageData = ctx.getImageData(0, 0, width, height);
     transformPixels(imageData.data, recipe);
     ctx.putImageData(imageData, 0, 0);
   }

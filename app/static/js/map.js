@@ -5,7 +5,7 @@
   const usingAmap = config.provider === 'amap' && !!config.amapKey;
 
   // ---------- loaders ----------
-  function loadLeaflet(callback) {
+  function loadLeaflet(callback, onError) {
     if (window.L) {
       callback();
       return;
@@ -20,6 +20,7 @@
     const script = document.createElement('script');
     script.src = '/static/leaflet/leaflet.js';
     script.onload = callback;
+    script.onerror = onError;
     document.body.appendChild(script);
   }
 
@@ -44,34 +45,42 @@
   }
 
   function pinHtml(selected, approximate) {
-    const color = selected ? '#0071e3' : approximate ? '#6e6e73' : '#1d1d1f';
-    const dashed = approximate ? 'border-style:dashed;' : '';
-    return (
-      '<span style="display:block;width:18px;height:18px;border-radius:50%;background:' +
-      color +
-      ';border:2px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,0.3);' +
-      dashed +
-      '"></span>'
-    );
+    return '<div class="pm-map-pin" data-selected="' + (selected ? '1' : '0') +
+      '" data-approx="' + (approximate ? '1' : '0') + '"></div>';
   }
 
   function makeBanner(container, message) {
-    if (container.querySelector('[data-map-banner]')) return;
+    const existing = container.querySelector('[data-map-banner]');
+    if (existing) {
+      if (existing.textContent !== message) existing.textContent = message;
+      return;
+    }
     const banner = document.createElement('div');
-    banner.setAttribute('data-map-banner', '1');
+    banner.dataset.mapBanner = '1';
     banner.className =
-      'absolute top-3 left-3 right-3 z-[500] rounded-control bg-[#fff4e5] text-[#946200] px-4 py-2 text-sm shadow-card';
+      'lg-hud-light pointer-events-none absolute top-3 left-16 right-3 z-[500] rounded-control px-4 py-2 text-sm';
+    banner.setAttribute('role', 'status');
     banner.textContent = message;
     container.appendChild(banner);
+    window.PM.animatePanelEnter(banner);
   }
 
   // ---------- implementations ----------
   function createLeaflet(options, container) {
+    container.setAttribute('aria-busy', 'true');
+    const loading = setTimeout(function () {
+      if (!container.querySelector('[data-map-banner]')) makeBanner(container, '正在加载地图…');
+    }, 500);
+    function finishLoading() {
+      clearTimeout(loading);
+      container.removeAttribute('aria-busy');
+    }
     loadLeaflet(function () {
-      const map = window.L.map(container, { scrollWheelZoom: true }).setView(
+      const map = window.L.map(container, { zoomControl: false }).setView(
         options.center || [31.2304, 121.4737],
         options.zoom || 4,
       );
+      window.L.control.zoom({ zoomInTitle: '放大地图', zoomOutTitle: '缩小地图' }).addTo(map);
       const layer = window.L.tileLayer(config.tileUrl || 'https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
         attribution:
           '&copy; <a href="https://www.openstreetmap.org/copyright">' +
@@ -79,17 +88,50 @@
           '</a>',
         maxZoom: 19,
       });
+      let tileFailed = false;
+      layer.on('loading', function () {
+        tileFailed = false;
+      });
       layer.on('tileerror', function () {
-        makeBanner(container, '地图底图暂时不可用，仍可浏览下方列表与位置文字。');
+        tileFailed = true;
+      });
+      layer.on('load', function () {
+        finishLoading();
+        if (tileFailed) {
+          const hasTiles = container.querySelector('.leaflet-tile-loaded');
+          makeBanner(container, hasTiles ? '部分地图底图暂时未加载。' : '地图底图暂时不可用，请稍后重试。');
+        } else if (usingAmap) {
+          makeBanner(container, '高德地图加载失败，已回退到 OpenStreetMap。');
+        } else {
+          container.querySelector('[data-map-banner]')?.remove();
+        }
       });
       layer.addTo(map);
 
       const markers = new Map();
+      let renderedSpots;
       let pickMarker = null;
 
       const api = {
         map: map,
+        resize: function () {
+          map.invalidateSize({ animate: false });
+        },
         render: function (spots, selectedId) {
+          // Keep keyboard focus and the pin transition when only the selection changed.
+          if (spots === renderedSpots) {
+            markers.forEach(function (marker, id) {
+              const button = marker.getElement();
+              const pin = button.querySelector('.pm-map-pin');
+              const active = id === selectedId;
+              if ((pin.dataset.selected === '1') === active) return;
+              pin.dataset.selected = active ? '1' : '0';
+              button.setAttribute('aria-pressed', String(active));
+              marker.setZIndexOffset(active ? 1000 : 0);
+            });
+            return;
+          }
+          renderedSpots = spots;
           markers.forEach(function (marker) {
             map.removeLayer(marker);
           });
@@ -99,27 +141,33 @@
               icon: window.L.divIcon({
                 className: '',
                 html: pinHtml(spot.id === selectedId, spot.precision === 'approximate'),
-                iconSize: [18, 18],
-                iconAnchor: [9, 9],
+                iconSize: [22, 22],
+                iconAnchor: [11, 11],
               }),
-            });
-            marker.bindPopup(
-              '<div class="text-sm"><strong>' +
-                window.PM.escapeHtml(spot.title) +
-                '</strong><br>' +
-                window.PM.escapeHtml(spot.city || '') +
-                (spot.precision === 'approximate' ? '（大致位置）' : '') +
-                '</div>',
-            );
-            marker.on('click', function () {
-              if (options.onSelect) options.onSelect(spot.id);
-            });
-            marker.addTo(map);
+              title: spot.title,
+              zIndexOffset: spot.id === selectedId ? 1000 : 0,
+            }).addTo(map);
+            if (options.onSelect) {
+              const button = marker.getElement();
+              button.setAttribute('aria-pressed', String(spot.id === selectedId));
+              marker.on('click', () => options.onSelect(spot.id));
+              button.addEventListener('keydown', function (event) {
+                if (event.key !== 'Enter' && event.key !== ' ') return;
+                event.preventDefault();
+                options.onSelect(spot.id, true);
+              });
+            } else {
+              marker.bindPopup(
+                '<div class="text-sm"><strong>' + window.PM.escapeHtml(spot.title) + '</strong><br>' +
+                  window.PM.escapeHtml(spot.city || '') +
+                  (spot.precision === 'approximate' ? '（大致位置）' : '') + '</div>',
+              );
+            }
             markers.set(spot.id, marker);
           });
         },
         flyTo: function (spot) {
-          if (spot) map.flyTo([spot.lat, spot.lng], Math.max(map.getZoom(), 13), { duration: 0.6 });
+          if (spot) map.flyTo([spot.lat, spot.lng], Math.max(map.getZoom(), 13), { animate: !window.PM.prefersReducedMotion(), duration: 0.6 });
         },
         setPick: function (value) {
           if (pickMarker) {
@@ -128,12 +176,12 @@
           }
           if (value) {
             pickMarker = window.L.marker([value.lat, value.lng], {
-              icon: window.L.divIcon({ className: '', html: pinHtml(true, false), iconSize: [18, 18], iconAnchor: [9, 9] }),
+              icon: window.L.divIcon({ className: '', html: pinHtml(true, false), iconSize: [22, 22], iconAnchor: [11, 11] }),
             }).addTo(map);
           }
         },
         recenter: function (lat, lng) {
-          map.flyTo([lat, lng], 13, { duration: 0.6 });
+          map.flyTo([lat, lng], 13, { animate: !window.PM.prefersReducedMotion(), duration: 0.6 });
         },
       };
       if (options.pick) {
@@ -141,7 +189,11 @@
           options.pick.onPick(event.latlng.lat, event.latlng.lng);
         });
       }
+      if (options.spots?.length) api.render(options.spots);
       if (options.onReady) options.onReady(api);
+    }, function () {
+      finishLoading();
+      makeBanner(container, '地图加载失败，请刷新页面重试。');
     });
   }
 
@@ -155,13 +207,14 @@
         const toWgs = function (lng, lat) {
           return coord ? coord.gcj02ToWgs84(lng, lat) : [lng, lat];
         };
-        // options.center is [lng, lat] (same order as AMap); toGcj expects (lng, lat).
-        const center = options.center || [121.4737, 31.2304];
-        const centerGcj = toGcj(center[0], center[1]);
-const map = new window.AMap.Map(container, {
+        // Our callers pass Leaflet-style [lat, lng], whereas AMap consumes [lng, lat].
+        const center = options.center || [31.2304, 121.4737];
+        const centerGcj = toGcj(center[1], center[0]);
+        const map = new window.AMap.Map(container, {
           zoom: options.zoom || 4,
           center: centerGcj,
           resizeEnable: true,
+          animateEnable: !window.PM.prefersReducedMotion(),
         });
         // Prefer the raster basemap so the map renders without WebGL/GPU too.
         if (window.AMap.TileLayer && typeof map.setLayers === 'function') {
@@ -177,6 +230,9 @@ const map = new window.AMap.Map(container, {
 
         const api = {
           map: map,
+          resize: function () {
+            if (typeof map.resize === 'function') map.resize();
+          },
           render: function (spots, selectedId) {
             if (markers.length) {
               map.remove(markers);
@@ -188,8 +244,9 @@ const map = new window.AMap.Map(container, {
               const marker = new window.AMap.Marker({
                 position: point,
                 content: pinHtml(spot.id === selectedId, spot.precision === 'approximate'),
-                offset: new window.AMap.Pixel(-9, -9),
+                offset: new window.AMap.Pixel(-11, -11),
                 anchor: 'top-left',
+                zIndex: spot.id === selectedId ? 200 : 100,
                 title: spot.title,
               });
               marker.on('click', function () {
@@ -214,7 +271,7 @@ const map = new window.AMap.Map(container, {
               pickMarker = new window.AMap.Marker({
                 position: point,
                 content: pinHtml(true, false),
-                offset: new window.AMap.Pixel(-9, -9),
+                offset: new window.AMap.Pixel(-11, -11),
               });
               pickMarker.setMap(map);
             }
@@ -233,10 +290,11 @@ const map = new window.AMap.Map(container, {
         }
         window.PM._maps = window.PM._maps || {};
         window.PM._maps[options.id] = api;
+        if (options.spots?.length) api.render(options.spots);
         if (options.onReady) options.onReady(api);
       },
       function () {
-        makeBanner(container, '高德地图加载失败，已回退到 OpenStreetMap。');
+        makeBanner(container, '高德地图加载失败，正在加载 OpenStreetMap。');
         createLeaflet(options, container);
       },
     );

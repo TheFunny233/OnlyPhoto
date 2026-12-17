@@ -1,11 +1,19 @@
-<button type="button" data-select="{{ spot.id }}"
-        class="w-full text-left rounded-card border p-4 transition-colors duration-200 border-line bg-surface hover:bg-page">
-  <div class="flex items-center gap-2 text-xs text-muted">
-    <span>{{ spot.city or '未标注城市' }}</span>
-    <span>· {{ '大致位置' if spot.precision == 'approximate' else '精确位置' }}</span>
-    {% if spot.isDemo %}<span>· 演示数据</span>{% endif %}
-  </div>
-  <p class="mt-1 font-medium text-ink">{{ spot.title }}</p>
-  <p class="text-sm text-body line-clamp-2 mt-0.5">{{ spot.subjects|join(' · ') or spot.description }}</p>
-  <a href="/spots/{{ spot.id }}" class="mt-2 inline-block text-sm text-accent hover:underline" data-stop="1">查看详情 →</a>
-</button>
+<article class="lg-card grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-2 rounded-card p-2" data-selected="0">
+  <button type="button" data-select="{{ spot.id }}" aria-pressed="false" aria-controls="map-detail" class="flex min-w-0 cursor-pointer items-center gap-3 rounded-control text-left">
+    <div class="lg-well flex size-[76px] shrink-0 items-center justify-center overflow-hidden rounded-control text-muted" data-row-media>
+      {% if spot.media %}
+      <img src="{{ spot.media[0].url }}" alt="" loading="lazy" class="h-full w-full object-cover">
+      {% else %}
+      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3 6 6-2 6 2 6-2v14l-6 2-6-2-6 2zM9 4v14M15 6v14"/></svg>
+      {% endif %}
+    </div>
+    <div class="min-w-0 py-1">
+      <p class="truncate text-xs leading-5 text-muted" data-row-meta>{{ spot.city or '未标注城市' }} · {{ '大致位置' if spot.precision == 'approximate' else '精确位置' }}{% if spot.isDemo %} · {{ '演示配图' if spot.media else '演示机位' }}{% endif %}{% if spot.distanceKm is defined and spot.distanceKm is not none %} · {{ spot.distanceKm }} km{% endif %}</p>
+      <p class="line-clamp-2 text-sm font-semibold leading-snug text-ink sm:text-base" data-row-title>{{ spot.title }}</p>
+      <p class="mt-0.5 line-clamp-1 text-xs text-body empty:hidden" data-row-summary>{{ spot.subjects|join(' · ') or spot.description }}</p>
+    </div>
+  </button>
+  <a href="/spots/{{ spot.id }}" aria-label="查看{{ spot.title }}详情" class="grid size-11 shrink-0 place-items-center rounded-full text-accent transition-colors duration-200 ease-apple hover:bg-accent-soft" data-stop="1">
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>
+  </a>
+</article>

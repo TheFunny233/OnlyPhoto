@@ -1,14 +1,14 @@
 {% extends "base.html" %}
 {% block title %}我的收藏 — {{ app_name }}{% endblock %}
 {% block content %}
-<div class="max-w-[980px] mx-auto px-4 md:px-8 py-10">
-  <a href="/me" class="text-sm text-accent hover:underline">← 返回个人空间</a>
-  <div class="mt-4 flex items-end justify-between gap-4 flex-wrap">
+<div class="pm-wrap pt-7 md:pt-10">
+  <a href="/me" class="pm-text-action text-sm"><span aria-hidden="true">←</span> 个人空间</a>
+  <div class="mt-2 flex items-end justify-between gap-4 flex-wrap">
     <div>
-      <h1 class="text-3xl font-semibold tracking-tight text-ink">我的收藏</h1>
+      <h1 class="pm-title">我的收藏</h1>
       <p class="mt-1 text-body">共 {{ total }} 个收藏的机位。</p>
     </div>
-    <a href="/explore" class="text-sm text-accent hover:underline">去发现更多 →</a>
+    {% if spots %}<a href="/explore" class="lg-btn-glass text-sm">发现更多机位</a>{% endif %}
   </div>
 
   {% if spots %}
@@ -16,10 +16,10 @@
     {% for spot in spots %}{% include "partials/spot_card.html" %}{% endfor %}
   </div>
   {% else %}
-  <div class="text-center py-16 px-6">
-    <h3 class="text-xl font-semibold tracking-tight text-ink">还没有收藏</h3>
+  <div class="pm-empty lg-surface mt-6">
+    <h2 class="text-xl font-semibold tracking-tight text-ink">还没有收藏</h2>
     <p class="mt-2 text-body max-w-md mx-auto">在机位详情页点“收藏”，就会出现在这里。</p>
-    <div class="mt-6"><a href="/explore" class="inline-flex items-center justify-center rounded-full font-medium px-6 py-3 min-h-[44px] bg-accent text-white hover:bg-accent-hover transition-colors duration-200 ease-apple active:scale-[0.98]">去发现机位</a></div>
+    <div class="mt-6"><a href="/explore" class="lg-btn-accent">去发现机位</a></div>
   </div>
   {% endif %}
 </div>

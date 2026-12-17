@@ -1,267 +1,343 @@
-// Explore: filters (city/subject/keyword/author/sort/near), load-more, list <-> map linkage.
+// Match the visible photo list and map to the current filters.
 (function () {
-  if (!document.getElementById('explore-map')) return;
+  const byId = (id) => document.getElementById(id);
+  const map = byId('explore-map');
+  if (!map) return;
 
-  const filters = window.PM_FILTERS || {};
+  const initialQuery = new URLSearchParams(window.location.search);
+  const narrow = window.matchMedia('(max-width: 1023.98px)');
+  const list = byId('spot-list-wrap');
+  const detail = byId('map-detail');
+  const preview = byId('map-preview');
+  const closeButton = byId('close-detail');
+  const loadMore = byId('load-more');
+  const progress = byId('result-progress');
+  const resultError = byId('result-error');
+  const retry = byId('retry-results');
+  const notice = byId('geo-message');
+  const sort = byId('filter-sort');
+  const nearButton = byId('filter-near');
+  const feed = byId('filter-feed');
+  const rowTemplate = byId('spot-row-template');
   const state = {
-    spots: Array.isArray(window.PM_SPOTS) ? window.PM_SPOTS.slice() : [],
+    spots: window.PM_SPOTS || [],
     selectedId: null,
-    offset: window.PM_SPOTS ? window.PM_SPOTS.length : 0,
-    hasMore: !!window.PM_HAS_MORE,
+    hasMore: Boolean(window.PM_HAS_MORE),
     near: null,
     mapApi: null,
+    view: 'list',
   };
+  let pendingRequest;
+  let filterTimer;
+  let failedReset;
 
-  const listWrap = document.getElementById('spot-list-wrap');
-  const detail = document.getElementById('map-detail');
-  const loadMoreWrap = document.getElementById('load-more-wrap');
-  const totalLabel = document.getElementById('result-total');
-
-  function rowHtml(spot) {
-    const subjects = (spot.subjects || []).join(' · ') || spot.description || '';
-    const distance = typeof spot.distanceKm === 'number' ? ' · ' + spot.distanceKm + ' km' : '';
-    return (
-      '<li data-spot-id="' + spot.id + '">' +
-      '<button type="button" data-select="' + spot.id + '" class="w-full text-left rounded-card border p-4 transition-colors duration-200 ' +
-      (state.selectedId === spot.id ? 'border-accent bg-accent/5' : 'border-line bg-surface hover:bg-page') +
-      '">' +
-      '<div class="flex items-center gap-2 text-xs text-muted"><span>' + window.PM.escapeHtml(spot.city || '未标注城市') + '</span>' +
-      '<span>· ' + (spot.precision === 'approximate' ? '大致位置' : '精确位置') + '</span>' +
-      (spot.isDemo ? '<span>· 演示数据</span>' : '') + '<span>' + distance + '</span></div>' +
-      '<p class="mt-1 font-medium text-ink">' + window.PM.escapeHtml(spot.title) + '</p>' +
-      '<p class="text-sm text-body line-clamp-2 mt-0.5">' + window.PM.escapeHtml(subjects) + '</p>' +
-      '<div class="mt-2 flex items-center gap-3 text-xs text-muted">' +
-      '<span>点赞 ' + spot.likeCount + '</span>' +
-      '<span>收藏 ' + spot.favoriteCount + '</span>' +
-      '<span>评论 ' + spot.commentCount + '</span>' +
-      '<span>' + spot.viewCount + ' 次浏览</span>' +
-      '<span class="ml-auto"><a href="/spots/' + spot.id + '" data-stop="1" class="text-accent hover:underline">详情 →</a></span>' +
-      '</div></button></li>'
-    );
+  if (initialQuery.get('near') === '1' && initialQuery.get('lat') && initialQuery.get('lng')) {
+    const lat = Number(initialQuery.get('lat'));
+    const lng = Number(initialQuery.get('lng'));
+    if (Number.isFinite(lat) && Number.isFinite(lng)) state.near = { lat, lng };
   }
 
-  function renderList() {
-    if (state.spots.length === 0) {
-      listWrap.innerHTML =
-        '<div class="text-center py-16 px-6"><h3 class="text-xl font-semibold tracking-tight text-ink">没有符合条件的机位</h3>' +
-        '<p class="mt-2 text-body max-w-md mx-auto">可以调整筛选条件，或发布你自己的第一个机位。</p>' +
-        '<div class="mt-6"><a href="/publish" class="text-accent hover:underline">发布机位 →</a></div></div>';
-    } else {
-      listWrap.innerHTML =
-        '<ul id="spot-list" data-testid="spot-list" class="flex flex-col gap-3">' + state.spots.map(rowHtml).join('') + '</ul>';
+  function createRow(spot) {
+    const row = rowTemplate.content.firstElementChild.cloneNode(true);
+    row.dataset.spotId = spot.id;
+    row.querySelector('[data-select]').dataset.select = spot.id;
+    const link = row.querySelector('a');
+    link.href = '/spots/' + encodeURIComponent(spot.id);
+    link.setAttribute('aria-label', '查看' + spot.title + '详情');
+    row.querySelector('[data-row-meta]').textContent = [
+      spot.city || '未标注城市',
+      spot.precision === 'approximate' ? '大致位置' : '精确位置',
+      spot.isDemo ? ((spot.media && spot.media.length) ? '演示配图' : '演示机位') : '',
+      typeof spot.distanceKm === 'number' ? spot.distanceKm + ' km' : '',
+    ].filter(Boolean).join(' · ');
+    row.querySelector('[data-row-title]').textContent = spot.title;
+    row.querySelector('[data-row-summary]').textContent = (spot.subjects || []).join(' · ') || spot.description || '';
+    if (spot.media && spot.media.length) {
+      const image = document.createElement('img');
+      image.src = spot.media[0].url;
+      image.alt = '';
+      image.loading = 'lazy';
+      image.className = 'h-full w-full object-cover';
+      row.querySelector('[data-row-media]').replaceChildren(image);
     }
-    listWrap.querySelectorAll('[data-select]').forEach(function (button) {
-      button.addEventListener('click', function (event) {
-        if (event.target.closest('[data-stop]')) return;
-        select(button.getAttribute('data-select'));
-      });
-    });
-    if (loadMoreWrap) loadMoreWrap.classList.toggle('hidden', !state.hasMore);
+    return row;
   }
 
-  function render() {
-    renderList();
+  function renderList(added) {
+    if (!state.spots.length) {
+      list.replaceChildren(byId('spot-empty-template').content.cloneNode(true));
+    } else if (added && byId('spot-list')) {
+      byId('spot-list').append(...added.map(createRow));
+    } else {
+      const items = document.createElement('ul');
+      items.id = 'spot-list';
+      items.dataset.testid = 'spot-list';
+      items.className = 'grid gap-3';
+      items.replaceChildren(...state.spots.map(createRow));
+      list.replaceChildren(items);
+    }
+    byId('load-more-wrap').classList.toggle('hidden', !state.hasMore);
+    updateListTabStop();
+    renderSelection();
+  }
+
+  function updateListTabStop() {
+    list.tabIndex = !narrow.matches && list.scrollHeight > list.clientHeight ? 0 : -1;
+  }
+
+  function renderSelection() {
+    list.querySelectorAll('[data-select]').forEach(function (button) {
+      const active = button.dataset.select === state.selectedId;
+      button.setAttribute('aria-pressed', String(active));
+      button.closest('[data-selected]').dataset.selected = active ? '1' : '0';
+    });
     if (state.mapApi) state.mapApi.render(state.spots, state.selectedId);
   }
 
-  function select(id) {
-    state.selectedId = id;
-    const spot = state.spots.find(function (s) {
-      return s.id === id;
-    });
-    if (spot && state.mapApi) state.mapApi.flyTo(spot);
-    render();
-    if (spot && detail) {
-      detail.classList.remove('hidden');
-      detail.innerHTML =
-        '<div class="rounded-card border border-line bg-surface p-5 relative">' +
-        '<button type="button" id="close-detail" class="absolute right-4 top-4 text-muted hover:text-ink" aria-label="关闭详情">×</button>' +
-        '<p class="text-xs text-muted">' + window.PM.escapeHtml(spot.city || '') + '</p>' +
-        '<h2 class="text-lg font-semibold tracking-tight text-ink">' + window.PM.escapeHtml(spot.title) + '</h2>' +
-        '<p class="mt-1 text-sm text-body line-clamp-3">' + window.PM.escapeHtml(spot.description || '') + '</p>' +
-        '<a href="/spots/' + spot.id + '" class="mt-3 inline-block text-accent hover:underline">打开发布详情 →</a></div>';
-      document.getElementById('close-detail').addEventListener('click', function () {
-        detail.classList.add('hidden');
-      });
-    }
+  function closeDetail() {
+    const selectedRow = list.querySelector('[data-select][aria-pressed="true"]');
+    state.selectedId = null;
+    detail.classList.add('hidden');
+    renderSelection();
+    const target = narrow.matches ? byId('view-map') : (selectedRow || map);
+    target.focus({ preventScroll: true });
   }
 
-  function buildParams() {
-    const params = new URLSearchParams();
-    const city = document.getElementById('filter-city').value;
-    const subject = document.getElementById('filter-subject').value;
-    const q = document.getElementById('filter-q').value.trim();
-    const author = document.getElementById('filter-author').value.trim();
-    const sort = document.getElementById('filter-sort').value;
-    const favorites = document.getElementById('filter-favorites').checked;
-    if (city) params.set('city', city);
-    if (subject) params.set('subject', subject);
-    if (q) params.set('q', q);
-    if (author) params.set('author', author);
-    if (sort && sort !== 'latest') params.set('sort', sort);
-    if (favorites) params.set('favorites', '1');
+  function select(id, focusDetail = false) {
+    const spot = state.spots.find((item) => item.id === id);
+    if (!spot) return;
+    state.selectedId = id;
+    renderSelection();
+    const row = list.querySelector('[data-selected="1"]');
+    byId('map-meta').textContent = row.querySelector('[data-row-meta]').textContent;
+    byId('map-title').textContent = spot.title;
+    byId('map-summary').textContent = spot.howToStand || spot.description || (spot.subjects || []).join(' · ');
+    byId('map-link').href = '/spots/' + encodeURIComponent(id);
+    const image = spot.media?.[0]?.url;
+    preview.hidden = !image;
+    if (image) preview.querySelector('img').src = image;
+    window.PM.togglePanel(detail, true);
+    if (narrow.matches) setView('map');
+    else {
+      // Reveal a pin's row without moving the page or the map.
+      const bounds = list.getBoundingClientRect();
+      const card = row.getBoundingClientRect();
+      if (card.top < bounds.top || card.bottom > bounds.bottom) {
+        const top = card.top < bounds.top ? card.top - bounds.top : card.bottom - bounds.bottom;
+        list.scrollBy({ top, behavior: window.PM.prefersReducedMotion() ? 'instant' : 'smooth' });
+      }
+    }
+    if (state.mapApi) state.mapApi.flyTo(spot);
+    if (focusDetail) closeButton.focus({ preventScroll: true });
+  }
+
+  function buildParams(reset) {
+    const params = new URLSearchParams({ limit: '24', offset: reset ? '0' : String(state.spots.length) });
+    for (const field of ['city', 'subject', 'q', 'author', 'sort']) {
+      const value = byId('filter-' + field).value.trim();
+      if (value) params.set(field, value);
+    }
+    if (byId('filter-favorites')?.checked) params.set('favorites', '1');
     if (state.near) {
       params.set('near', '1');
       params.set('lat', String(state.near.lat));
       params.set('lng', String(state.near.lng));
     }
-    const feedButton = document.getElementById('filter-feed');
-    if (feedButton && feedButton.getAttribute('data-active') === '1') {
-      params.set('feed', 'following');
-    }
+    if (feed?.dataset.active === '1') params.set('feed', 'following');
     return params;
   }
 
-  async function load(reset) {
-    const params = buildParams();
-    params.set('limit', '24');
-    params.set('offset', String(reset ? 0 : state.offset));
+  function report(message) {
+    notice.textContent = message;
+    notice.hidden = !message;
+  }
+
+  function setLoading(reset) {
+    resultError.hidden = true;
+    byId('result-error-message').textContent = '';
+    if (reset && progress.hidden) {
+      progress.hidden = false;
+      window.PM.animatePanelEnter(progress);
+    }
+    list.setAttribute('aria-busy', 'true');
+    loadMore.disabled = true;
+    loadMore.textContent = reset ? '加载更多' : '加载中…';
+  }
+
+  function refresh(delay = 0) {
+    clearTimeout(filterTimer);
+    if (delay) {
+      pendingRequest?.abort();
+      setLoading(true);
+      filterTimer = setTimeout(() => load(true), delay);
+    } else {
+      load(true);
+    }
+  }
+
+  async function load(reset, trigger) {
+    pendingRequest?.abort();
+    const request = new AbortController();
+    pendingRequest = request;
+    const restoreFocus = () => trigger && [document.body, trigger].includes(document.activeElement);
+    failedReset = undefined;
+    setLoading(reset);
     try {
-      const data = await window.PM.apiFetch('/api/spots?' + params.toString());
-      const incoming = data.spots || [];
-      state.spots = reset ? incoming : state.spots.concat(incoming);
-      state.offset = state.spots.length;
-      state.hasMore = !!data.hasMore;
-      if (totalLabel) totalLabel.textContent = String(data.total);
+      const data = await window.PM.apiFetch('/api/spots?' + buildParams(reset), { signal: request.signal });
+      if (request.signal.aborted) return;
+      const focusInList = list.contains(document.activeElement);
+      const focusInDetail = detail.contains(document.activeElement);
+      state.spots = reset ? data.spots : state.spots.concat(data.spots);
+      state.hasMore = Boolean(data.hasMore);
+      byId('result-total').textContent = String(data.total);
       if (reset) {
         state.selectedId = null;
-        if (detail) detail.classList.add('hidden');
+        detail.classList.add('hidden');
       }
-      render();
-    } catch (err) {
-      /* keep previous list on failure */
-    }
-  }
-
-  window.PM.createMap({
-    id: 'explore',
-    container: document.getElementById('explore-map'),
-    onSelect: select,
-    onReady: function (api) {
-      state.mapApi = api;
-      render();
-      const pending = new URLSearchParams(window.location.search).get('spot');
-      if (pending) select(pending);
-    },
-  });
-
-  ['filter-city', 'filter-subject', 'filter-favorites'].forEach(function (id) {
-    document.getElementById(id).addEventListener('change', function () {
-      load(true);
-    });
-  });
-  document.getElementById('filter-sort').addEventListener('change', function () {
-    // "附近热门" needs a location; request it on demand.
-    if (this.value === 'near_hot' && !state.near) {
-      const nearButton = document.getElementById('filter-near');
-      if (nearButton) {
-        nearButton.click();
-        return;
+      renderList(reset ? null : data.spots);
+      if (reset) list.scrollTop = 0;
+      if (reset && (focusInList || focusInDetail || restoreFocus())) {
+        list.focus({ preventScroll: true });
+      } else if (!reset && restoreFocus()) {
+        const firstAdded = data.spots[0];
+        if (firstAdded) list.querySelector('[data-select="' + CSS.escape(firstAdded.id) + '"]')?.focus();
+        else list.focus({ preventScroll: true });
       }
-    }
-    load(true);
-  });
-  let timer = null;
-  ['filter-q', 'filter-author'].forEach(function (id) {
-    document.getElementById(id).addEventListener('input', function () {
-      clearTimeout(timer);
-      timer = setTimeout(function () {
-        load(true);
-      }, 300);
-    });
-  });
-
-  const loadMore = document.getElementById('load-more');
-  if (loadMore)
-    loadMore.addEventListener('click', function () {
-      loadMore.disabled = true;
-      loadMore.textContent = '加载中…';
-      load(false).finally(function () {
-        loadMore.disabled = false;
+    } catch (error) {
+      if (request.signal.aborted) return;
+      failedReset = reset;
+      resultError.hidden = false;
+      byId('result-error-message').textContent = reset ? '更新失败，仍显示上次结果。' : '加载失败，已保留当前结果。';
+      window.PM.animatePanelEnter(resultError);
+      if (restoreFocus()) retry.focus();
+    } finally {
+      if (!request.signal.aborted) {
+        pendingRequest = undefined;
+        progress.hidden = true;
+        list.removeAttribute('aria-busy');
+        loadMore.disabled = failedReset === true;
         loadMore.textContent = '加载更多';
-      });
-    });
-
-  const feedButton = document.getElementById('filter-feed');
-  if (feedButton) {
-    feedButton.setAttribute('data-active', filters.feed === 'following' ? '1' : '0');
-    feedButton.addEventListener('click', function () {
-      const active = feedButton.getAttribute('data-active') === '1';
-      feedButton.setAttribute('data-active', active ? '0' : '1');
-      feedButton.classList.toggle('ring-2', !active);
-      feedButton.classList.toggle('ring-accent', !active);
-      load(true);
-    });
+        updateListTabStop();
+      }
+    }
   }
 
-  const nearButton = document.getElementById('filter-near');
-  const nearNote = document.getElementById('near-note');
-  if (nearButton)
-    nearButton.addEventListener('click', function () {
-      const message = document.getElementById('geo-message');
-      message.classList.add('hidden');
-      if (!('geolocation' in navigator)) {
-        message.textContent = '当前浏览器不支持定位，可手动在地图上点选或浏览列表。';
-        message.classList.remove('hidden');
-        return;
-      }
-      navigator.geolocation.getCurrentPosition(
-        function (position) {
-          state.near = { lat: position.coords.latitude, lng: position.coords.longitude };
-          nearButton.classList.add('ring-2', 'ring-accent');
-          if (nearNote) nearNote.classList.remove('hidden');
-          if (state.mapApi) state.mapApi.recenter(state.near.lat, state.near.lng);
-          load(true);
-        },
-        function () {
-          message.textContent = '定位被拒绝或不可用，仍可浏览列表与手动选择机位。';
-          message.classList.remove('hidden');
-        },
-        { timeout: 8000 },
-      );
-    });
+  function setView(mode) {
+    const showMap = narrow.matches && mode === 'map' && state.view === 'list';
+    state.view = mode;
+    byId('panel-list').classList.toggle('hidden', narrow.matches && mode === 'map');
+    byId('panel-map').classList.toggle('hidden', narrow.matches && mode === 'list');
+    for (const view of ['list', 'map']) {
+      const button = byId('view-' + view);
+      button.dataset.active = mode === view ? '1' : '0';
+      button.setAttribute('aria-pressed', String(mode === view));
+    }
+    window.PM.syncPill(byId('view-' + mode), true);
+    if (state.mapApi && (!narrow.matches || mode === 'map')) state.mapApi.resize();
+    updateListTabStop();
+    if (showMap) {
+      byId('panel-map').scrollIntoView({ block: 'start', behavior: window.PM.prefersReducedMotion() ? 'instant' : 'smooth' });
+    }
+  }
 
-  document.getElementById('geo-button').addEventListener('click', function () {
-    const message = document.getElementById('geo-message');
-    message.classList.add('hidden');
-    if (!('geolocation' in navigator)) {
-      message.textContent = '当前浏览器不支持定位，可手动在地图上点选或浏览列表。';
-      message.classList.remove('hidden');
+  function updateNearStatus() {
+    nearButton.setAttribute('aria-pressed', String(Boolean(state.near)));
+    const note = byId('near-note');
+    note.classList.toggle('hidden', !state.near);
+    if (sort.value === 'near_hot') note.textContent = ' · 附近热门';
+    else if (sort.value === 'hot' || sort.value === 'commented') note.textContent = ' · 已显示距离';
+    else note.textContent = ' · 已按距离排序';
+  }
+
+  function getPosition(callback, onFailure = () => {}) {
+    report('');
+    if (!navigator.geolocation) {
+      report('当前浏览器不支持定位，可浏览地图与列表。');
+      onFailure();
       return;
     }
     navigator.geolocation.getCurrentPosition(
-      function (position) {
-        if (state.mapApi) state.mapApi.recenter(position.coords.latitude, position.coords.longitude);
-      },
-      function () {
-        message.textContent = '定位被拒绝或不可用，仍可浏览列表与手动选择机位。';
-        message.classList.remove('hidden');
+      ({ coords }) => callback(coords.latitude, coords.longitude),
+      () => {
+        report('定位被拒绝或暂不可用，仍可浏览地图与列表。');
+        onFailure();
       },
       { timeout: 8000 },
     );
-  });
-
-  const viewMap = document.getElementById('view-map');
-  const viewList = document.getElementById('view-list');
-  function setView(mode) {
-    document.getElementById('panel-list').classList.toggle('hidden', mode === 'map');
-    document.getElementById('panel-map').classList.toggle('hidden', mode === 'list');
-    viewMap.className =
-      mode === 'map'
-        ? 'inline-flex items-center gap-2 rounded-full px-4 py-2 text-sm min-h-[40px] bg-accent text-white'
-        : 'inline-flex items-center gap-2 rounded-full px-4 py-2 text-sm min-h-[40px] bg-surface text-ink border border-line';
-    viewList.className =
-      mode === 'list'
-        ? 'inline-flex items-center gap-2 rounded-full px-4 py-2 text-sm min-h-[40px] bg-accent text-white'
-        : 'inline-flex items-center gap-2 rounded-full px-4 py-2 text-sm min-h-[40px] bg-surface text-ink border border-line';
   }
-  viewMap.addEventListener('click', function () {
-    setView('map');
-  });
-  viewList.addEventListener('click', function () {
-    setView('list');
-  });
-  if (window.innerWidth < 1024) setView('list');
 
-  void filters;
+  function loadNearby(lat, lng) {
+    state.near = { lat, lng };
+    updateNearStatus();
+    if (state.mapApi) state.mapApi.recenter(lat, lng);
+    refresh();
+  }
+
+  list.addEventListener('click', function (event) {
+    const button = event.target.closest('[data-select]');
+    if (button) select(button.dataset.select, event.detail === 0);
+  });
+  closeButton.addEventListener('click', closeDetail);
+  preview.querySelector('img').addEventListener('error', () => { preview.hidden = true; });
+  document.addEventListener('keydown', function (event) {
+    if (event.key !== 'Escape' || !state.selectedId) return;
+    if (event.target !== document.body && !event.target.closest('#panel-map, #panel-list')) return;
+    event.preventDefault();
+    closeDetail();
+  });
+  for (const id of ['filter-city', 'filter-subject', 'filter-favorites']) {
+    byId(id)?.addEventListener('change', () => refresh());
+  }
+  for (const id of ['filter-q', 'filter-author']) {
+    byId(id).addEventListener('input', () => refresh(300));
+  }
+  sort.addEventListener('change', function () {
+    if (sort.value === 'near_hot' && !state.near) {
+      getPosition(loadNearby, () => { sort.value = 'latest'; });
+    } else {
+      updateNearStatus();
+      refresh();
+    }
+  });
+  nearButton.addEventListener('click', function () {
+    if (state.near) {
+      state.near = null;
+      if (sort.value === 'near_hot') sort.value = 'latest';
+      updateNearStatus();
+      refresh();
+    } else {
+      getPosition(loadNearby);
+    }
+  });
+  byId('geo-button').addEventListener('click', () => getPosition((lat, lng) => {
+    if (narrow.matches) setView('map');
+    if (state.mapApi) state.mapApi.recenter(lat, lng);
+  }));
+  feed?.addEventListener('click', function () {
+    const active = feed.dataset.active !== '1';
+    feed.dataset.active = active ? '1' : '0';
+    feed.setAttribute('aria-pressed', String(active));
+    refresh();
+  });
+  loadMore.addEventListener('click', () => load(false, loadMore));
+  retry.addEventListener('click', () => {
+    if (failedReset !== undefined) load(failedReset, retry);
+  });
+  for (const view of ['list', 'map']) byId('view-' + view).addEventListener('click', () => setView(view));
+  narrow.addEventListener('change', () => setView(state.view));
+  window.addEventListener('resize', updateListTabStop);
+
+  updateNearStatus();
+  setView('list');
+  window.PM.createMap({
+    id: 'explore',
+    container: map,
+    onSelect: select,
+    onReady: function (api) {
+      state.mapApi = api;
+      renderSelection();
+      if (state.near) api.recenter(state.near.lat, state.near.lng);
+      if (state.selectedId || initialQuery.has('spot')) select(state.selectedId || initialQuery.get('spot'));
+    },
+  });
 })();

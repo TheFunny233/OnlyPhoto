@@ -1,35 +1,32 @@
 {% extends "base.html" %}
 {% block title %}通知 — {{ app_name }}{% endblock %}
 {% block content %}
-<div class="max-w-[760px] mx-auto px-4 md:px-8 py-10">
+<div class="pm-page-narrow">
   <div class="flex items-center justify-between gap-4 flex-wrap">
-    <div>
-      <h1 class="text-3xl font-semibold tracking-tight text-ink">通知</h1>
-      <p class="mt-1 text-body">有人赞了、收藏了、评论了你的机位，或关注了你。</p>
-    </div>
-    <div class="flex gap-2 flex-wrap">
-      <button type="button" id="clear-read" class="inline-flex items-center justify-center rounded-full font-medium px-4 py-2 text-sm min-h-[40px] bg-surface text-ink border border-line hover:bg-page transition-colors duration-200 ease-apple active:scale-[0.98]">
+    <h1 class="pm-title">通知</h1>
+    <div class="flex gap-4 flex-wrap" id="notification-actions" {% if not total %}hidden{% endif %}>
+      <button type="button" id="clear-read" class="pm-text-action text-sm" {% if total <= unread %}disabled{% endif %}>
         清空已读
       </button>
-      <button type="button" id="mark-all-read" class="inline-flex items-center justify-center rounded-full font-medium px-4 py-2 text-sm min-h-[40px] bg-surface text-ink border border-line hover:bg-page transition-colors duration-200 ease-apple active:scale-[0.98]">
+      <button type="button" id="mark-all-read" class="pm-text-action text-sm" {% if not unread %}disabled{% endif %}>
         全部标记为已读
       </button>
     </div>
   </div>
 
-  <div class="mt-4 flex flex-wrap gap-2" id="notification-filters">
+  <div class="mt-5 flex flex-wrap gap-2" id="notification-filters" role="group" aria-label="通知类型">
     {% for value, label in [('', '全部'), ('like', '点赞'), ('favorite', '收藏'), ('comment', '评论'), ('reply', '回复'), ('follow', '关注')] %}
-    <button type="button" data-type="{{ value }}" class="inline-flex items-center rounded-full px-3 py-1.5 text-sm border transition-colors duration-200 {{ 'bg-accent text-white border-accent' if value == '' else 'bg-surface text-body border-line hover:bg-page' }}">{{ label }}</button>
+    <button type="button" data-type="{{ value }}" class="lg-chip" aria-pressed="{{ 'true' if value == '' else 'false' }}">{{ label }}</button>
     {% endfor %}
   </div>
 
   <p id="notification-error" class="mt-4 rounded-control bg-[#fdecec] text-danger px-4 py-3 text-sm hidden" role="alert"></p>
 
-  <ul id="notification-list" class="mt-6 flex flex-col gap-2">
+  <ul id="notification-list" class="mt-6 flex flex-col gap-2" aria-live="polite" data-unread="{{ unread }}" data-total="{{ total }}">
     {% if items %}
       {% for item in items %}
-      <li data-notification-id="{{ item.id }}" class="rounded-card border p-4 flex items-start gap-3 {{ 'border-accent/40 bg-accent/5' if not item.read else 'border-line bg-surface' }}">
-        <span class="mt-0.5 inline-flex h-2 w-2 shrink-0 rounded-full {{ 'bg-accent' if not item.read else 'bg-line' }}" aria-hidden="true"></span>
+      <li data-notification-id="{{ item.id }}" data-read="{{ '1' if item.read else '0' }}" class="pm-notification lg-surface rounded-panel">
+        <span class="pm-notification-dot" aria-hidden="true"></span>
         <div class="min-w-0">
           <p class="text-sm text-ink">
             <a href="/u/{{ item.actorId }}" class="font-medium hover:text-accent">{{ item.actorName }}</a>
@@ -40,15 +37,16 @@
           </p>
           <p class="mt-1 text-xs text-muted">{{ item.createdAt|ts }}</p>
         </div>
+        {% if not item.read %}<button type="button" class="pm-text-action text-sm" data-mark-read>标为已读</button>{% endif %}
       </li>
       {% endfor %}
     {% else %}
-      <li class="text-sm text-muted" data-empty-notifications>还没有通知。发布机位或参与讨论后，这里会显示互动消息。</li>
+      <li class="pm-empty lg-surface text-sm text-muted" data-empty-notifications>还没有通知。</li>
     {% endif %}
   </ul>
 
-  <div id="notification-more-wrap" class="mt-4 hidden">
-    <button type="button" id="notification-more" class="w-full inline-flex items-center justify-center rounded-full font-medium px-6 py-3 min-h-[44px] bg-surface text-ink border border-line hover:bg-page transition-colors duration-200 ease-apple active:scale-[0.98]">加载更多</button>
+  <div id="notification-more-wrap" class="mt-4" {% if items|length >= total %}hidden{% endif %}>
+    <button type="button" id="notification-more" class="w-full lg-btn-glass">加载更多</button>
   </div>
 </div>
 {% endblock %}

@@ -55,7 +55,7 @@ def test_upload_analyze_edit_export(browser_page, base_url):
     email = f"flow.{stamp}@example.com"
     register(page, base_url, email, "流程用户", "testpass123")
 
-    image_path = make_jpeg()
+    image_path = make_jpeg(1600, 900)
     original_bytes = image_path.read_bytes()
 
     page.goto(base_url + "/studio")
@@ -75,6 +75,7 @@ def test_upload_analyze_edit_export(browser_page, base_url):
     assert page.get_by_test_id("score-card").count() == 0
 
     page.get_by_test_id("toggle-edit").click()
+    page.wait_for_function("document.querySelector('#edit-canvas').width === 1440")
     page.get_by_test_id("slider-exposure").fill("0.6")
     page.get_by_test_id("slider-contrast").fill("15")
     with page.expect_download() as download_info:
@@ -83,6 +84,8 @@ def test_upload_analyze_edit_export(browser_page, base_url):
     exported = download.path().read_bytes()
     assert len(exported) > 0
     assert exported != original_bytes
+    with Image.open(io.BytesIO(exported)) as image:
+        assert image.size == (1600, 900)
 
     page.get_by_test_id("save-recipe").click()
     page.get_by_test_id("reset-recipe").click()
@@ -145,9 +148,10 @@ def test_xss_is_not_executed(browser_page, base_url):
     page.get_by_test_id("comment-list").locator("p", has_text="<script>").first.wait_for()
     assert page.evaluate("() => window.__xss || 0") == 0
 
-@pytest.mark.parametrize("image_size, viewport_height", [((720, 960), 900), ((960, 720), 600)])
-def test_preview_column_scrolls_under_pointer(browser_page, base_url, image_size, viewport_height):
+@pytest.mark.parametrize("image_size, viewport_height", [((720, 960), 768), ((960, 720), 600)])
+def test_edit_inspector_scrolls_with_photo_in_view(browser_page, base_url, image_size, viewport_height):
     page = browser_page
+    page.emulate_media(reduced_motion="reduce")
     page.set_viewport_size({"width": 1440, "height": viewport_height})
     register(page, base_url, f"scroll.{time.time_ns()}@example.com", "滚动用户", "testpass123")
     with page.expect_file_chooser() as chooser_info:
@@ -158,39 +162,47 @@ def test_preview_column_scrolls_under_pointer(browser_page, base_url, image_size
     page.wait_for_url("**/studio/*")
     page.get_by_test_id("start-analysis").click()
     page.get_by_text("先做这一件事").wait_for(timeout=30000)
+    # A legitimate saved crop exposes the extra editor controls on any viewport.
+    page.evaluate("""() => window.PM.putJson('/api/photos/' + window.PM_PHOTO.id + '/recipe', {
+      crop: { x: 0.1, y: 0.1, width: 0.75, height: 0.75 }, exposureEv: 0.1,
+    })""")
+    page.reload()
+    assert page.locator("#analysis-controls").is_visible()
     page.get_by_test_id("toggle-edit").click()
     page.wait_for_function("document.querySelector('#edit-canvas').width > 300")
-    left = page.locator("#view-panel").locator("..").locator("..")
-    assert left.evaluate("el => el.getBoundingClientRect().bottom") <= viewport_height
-    left.evaluate("el => window.scrollTo(0, window.scrollY + el.getBoundingClientRect().top - 80)")
-    box = left.bounding_box()
+    photo = page.locator("#edit-canvas")
+    inspector = page.locator("#workbench-inspector")
+    photo_box = photo.bounding_box()
+    assert photo_box["y"] + photo_box["height"] <= viewport_height
+    box = inspector.bounding_box()
     before = page.evaluate("window.scrollY")
-    page.mouse.move(box["x"] + 100, 240)
+    page.mouse.move(box["x"] + box["width"] / 2, box["y"] + 95)
     page.mouse.wheel(0, 450)
-    page.wait_for_timeout(350)
-    assert left.evaluate("el => el.scrollTop") > 100, "Wheel over preview must scroll its own controls"
+    page.wait_for_function("document.querySelector('#workbench-inspector').scrollTop > 30")
     assert abs(page.evaluate("window.scrollY") - before) < 2
+    assert photo.bounding_box() == photo_box
 
-    # The bottom boundary must not hand the wheel over to the commentary column.
-    left.evaluate("el => el.scrollTop = el.scrollHeight")
+    # The bottom boundary must not scroll the document or move the photo.
+    inspector.evaluate("el => el.scrollTop = el.scrollHeight")
     page.mouse.wheel(0, 500)
     page.wait_for_timeout(350)
     assert abs(page.evaluate("window.scrollY") - before) < 2
+    assert photo.bounding_box() == photo_box
     export_box = page.get_by_test_id("export-jpeg").bounding_box()
-    assert 56 <= export_box["y"] < viewport_height
+    assert box["y"] <= export_box["y"] < viewport_height
 
-    # Wheels on the right still scroll the page without changing the left offset.
-    offset = left.evaluate("el => el.scrollTop")
-    page.mouse.move(box["x"] + box["width"] + 100, 240)
-    page.mouse.wheel(0, 300)
-    page.wait_for_timeout(350)
-    assert page.evaluate("window.scrollY") > before + 50
-    assert left.evaluate("el => el.scrollTop") == offset
+    # Returning to the analysis restores the sticky, independently scrollable review preview.
+    page.get_by_test_id("toggle-edit").click()
+    preview = page.locator(".workbench-preview")
+    assert page.locator("#analysis-controls").is_visible()
+    assert preview.evaluate("el => getComputedStyle(el).position") == "sticky"
+    assert preview.evaluate("el => getComputedStyle(el).overflowY") == "auto"
 
     # Mobile returns to one continuous page, with all controls reachable.
     page.set_viewport_size({"width": 390, "height": 844})
-    assert left.evaluate("el => getComputedStyle(el).overflowY") == "visible"
-    assert left.evaluate("el => getComputedStyle(el).position") == "static"
+    page.get_by_test_id("toggle-edit").click()
+    assert inspector.evaluate("el => getComputedStyle(el).overflowY") == "visible"
+    assert preview.evaluate("el => getComputedStyle(el).position") == "static"
     page.get_by_test_id("export-jpeg").scroll_into_view_if_needed()
     assert page.get_by_test_id("export-jpeg").is_visible()
     assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")

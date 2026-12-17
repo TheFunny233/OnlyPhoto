@@ -1,117 +1,162 @@
 {% extends "base.html" %}
 {% block title %}发现机位 — {{ app_name }}{% endblock %}
 {% block content %}
-<div class="max-w-[1200px] mx-auto px-4 md:px-8 py-8">
-  <div class="flex items-center justify-between gap-3 flex-wrap">
-    <div>
-      <h1 class="text-3xl font-semibold tracking-tight text-ink">发现机位</h1>
-      <p class="mt-1 text-body">点位不是一句地名，而是样张、站位、方向和条件的组合。</p>
+<div class="pm-wrap pt-7 pb-10">
+  <header class="flex flex-wrap items-center justify-between gap-2">
+    <div class="flex flex-wrap items-center gap-x-4 gap-y-1">
+      <h1 class="pm-title">发现机位</h1>
+      <p class="text-sm text-muted" role="status">共 <span id="result-total" class="font-semibold text-ink tabular-nums">{{ total }}</span> 个机位<span id="near-note" class="{{ '' if filters.near else 'hidden' }}"> · 已按距离排序</span><span id="result-progress" class="text-link" hidden> · 正在更新…</span></p>
     </div>
-    <button type="button" id="geo-button" class="inline-flex items-center justify-center gap-2 rounded-full font-medium transition-colors duration-200 ease-apple active:scale-[0.98] px-4 py-2 text-sm min-h-[40px] bg-surface text-ink border border-line hover:bg-page">
-      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m15 9-2 5-5 2 2-5 5-2Z"/></svg>
-      使用我的位置
+    <div class="flex items-center gap-3">
+      {% if topics %}
+      <a href="/topics" class="hidden min-h-[44px] items-center px-2 text-sm text-accent hover:underline lg:inline-flex">热门话题 →</a>
+      {% endif %}
+    <button type="button" id="geo-button" class="lg-btn-glass text-sm">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3 11 17-7-7 17-2.5-7.5L3 11Z"/></svg>
+      <span class="hidden sm:inline">使用我的位置</span><span class="sm:hidden">定位</span>
     </button>
-  </div>
-  <p id="geo-message" class="mt-3 text-sm text-[#946200] hidden"></p>
+    </div>
+  </header>
+  <p id="geo-message" class="mt-3 text-sm text-warn" role="status" hidden></p>
 
-  <div class="mt-6 flex flex-wrap items-stretch gap-3">
-    <input id="filter-q" aria-label="关键词搜索" placeholder="搜索标题、描述或位置" value="{{ filters.q }}" class="w-full sm:w-auto sm:flex-1 sm:min-w-[220px] bg-surface border border-line rounded-control text-ink placeholder:text-muted px-4 py-3 focus:outline-none focus:ring-2 focus:ring-accent transition-all duration-200 ease-apple min-h-[44px]">
-    <input id="filter-author" aria-label="按作者搜索" placeholder="搜索作者昵称" value="{{ filters.author }}" class="w-full sm:w-auto sm:flex-1 sm:min-w-[180px] bg-surface border border-line rounded-control text-ink placeholder:text-muted px-4 py-3 focus:outline-none focus:ring-2 focus:ring-accent transition-all duration-200 ease-apple min-h-[44px]">
-    <select id="filter-city" aria-label="按城市筛选" class="w-[calc(50%-0.375rem)] sm:w-auto sm:flex-1 sm:min-w-[150px] sm:max-w-[200px] bg-surface border border-line rounded-control text-ink px-4 py-3 focus:outline-none focus:ring-2 focus:ring-accent transition-all duration-200 ease-apple min-h-[44px]">
-      <option value="">全部城市</option>
-      {% for c in cities %}<option value="{{ c }}" {{ 'selected' if filters.city == c else '' }}>{{ c }}</option>{% endfor %}
-    </select>
-    <select id="filter-subject" aria-label="按题材筛选" class="w-[calc(50%-0.375rem)] sm:w-auto sm:flex-1 sm:min-w-[150px] sm:max-w-[200px] bg-surface border border-line rounded-control text-ink px-4 py-3 focus:outline-none focus:ring-2 focus:ring-accent transition-all duration-200 ease-apple min-h-[44px]">
-      <option value="">全部题材</option>
-      {% for s in subjects %}<option value="{{ s }}" {{ 'selected' if filters.subject == s else '' }}>{{ s }}</option>{% endfor %}
-    </select>
-    <select id="filter-sort" aria-label="排序方式" class="w-[calc(50%-0.375rem)] sm:w-auto sm:flex-1 sm:min-w-[150px] sm:max-w-[190px] bg-surface border border-line rounded-control text-ink px-4 py-3 focus:outline-none focus:ring-2 focus:ring-accent transition-all duration-200 ease-apple min-h-[44px]">
-      <option value="latest" {{ 'selected' if filters.sort == 'latest' else '' }}>最新发布</option>
-      <option value="hot" {{ 'selected' if filters.sort == 'hot' else '' }}>最热</option>
-      <option value="commented" {{ 'selected' if filters.sort == 'commented' else '' }}>讨论最多</option>
-      <option value="near_hot" {{ 'selected' if filters.sort == 'near_hot' else '' }}>附近热门</option>
-    </select>
-    <label class="inline-flex items-center gap-2 text-sm text-body min-h-[44px] px-1">
-      <input type="checkbox" id="filter-favorites" class="h-4 w-4" {{ 'checked' if filters.favorites else '' }}> 仅看我的收藏
-    </label>
-    {% if user and following_count %}
-    <button type="button" id="filter-feed" data-active="{{ '1' if filters.feed == 'following' else '0' }}" class="inline-flex items-center gap-2 rounded-full px-4 py-2 text-sm min-h-[40px] bg-surface text-ink border border-line hover:bg-page {{ 'ring-2 ring-accent' if filters.feed == 'following' else '' }}">关注的人</button>
-    {% endif %}
-    <button type="button" id="filter-near" class="inline-flex items-center gap-2 rounded-full px-4 py-2 text-sm min-h-[40px] bg-surface text-ink border border-line hover:bg-page {{ 'ring-2 ring-accent' if filters.near else '' }}">
-      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s-7-6.3-7-11a7 7 0 0 1 14 0c0 4.7-7 11-7 11Z"/><circle cx="12" cy="10" r="2.5"/></svg>
-      离我最近
-    </button>
-    <div class="flex gap-2 w-full sm:w-auto sm:ml-auto lg:hidden">
-      <button type="button" id="view-map" class="inline-flex items-center justify-center gap-2 rounded-full px-4 py-2 text-sm min-h-[40px] bg-accent text-white flex-1 sm:flex-none">地图</button>
-      <button type="button" id="view-list" class="inline-flex items-center justify-center gap-2 rounded-full px-4 py-2 text-sm min-h-[40px] bg-surface text-ink border border-line flex-1 sm:flex-none">列表</button>
+  <section aria-label="筛选机位" class="lg-dock mt-5 flex flex-col gap-2 rounded-shell p-2.5 lg:flex-row lg:items-center lg:rounded-full">
+    <div class="grid min-w-0 flex-1 grid-cols-2 gap-2 lg:grid-cols-[minmax(154px,1.6fr)_minmax(104px,1.2fr)_repeat(3,minmax(116px,1fr))]">
+      <div class="relative col-span-2 lg:col-span-1">
+        <svg class="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-muted" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4 4"/></svg>
+        <input id="filter-q" type="search" aria-label="关键词搜索" placeholder="搜索机位或位置" value="{{ filters.q }}" class="w-full rounded-full min-h-[44px] pl-10 pr-3 text-sm">
+      </div>
+      <input id="filter-author" type="search" aria-label="按作者搜索" placeholder="搜索作者昵称" value="{{ filters.author }}" class="w-full rounded-full min-h-[44px] px-3.5 text-sm">
+      <select id="filter-city" aria-label="按城市筛选" class="w-full rounded-full min-h-[44px] px-3.5 text-sm">
+        <option value="">全部城市</option>
+        {% for c in cities %}<option value="{{ c }}" {{ 'selected' if filters.city == c else '' }}>{{ c }}</option>{% endfor %}
+      </select>
+      <select id="filter-subject" aria-label="按题材筛选" class="w-full rounded-full min-h-[44px] px-3.5 text-sm">
+        <option value="">全部题材</option>
+        {% for s in subjects %}<option value="{{ s }}" {{ 'selected' if filters.subject == s else '' }}>{{ s }}</option>{% endfor %}
+      </select>
+      <select id="filter-sort" aria-label="排序方式" class="w-full rounded-full min-h-[44px] px-3.5 text-sm">
+        <option value="latest" {{ 'selected' if filters.sort == 'latest' else '' }}>最新发布</option>
+        <option value="hot" {{ 'selected' if filters.sort == 'hot' else '' }}>最热</option>
+        <option value="commented" {{ 'selected' if filters.sort == 'commented' else '' }}>讨论最多</option>
+        <option value="near_hot" {{ 'selected' if filters.sort == 'near_hot' else '' }}>附近热门</option>
+      </select>
+    </div>
+    <div class="flex flex-wrap items-center gap-2 lg:flex-nowrap">
+      <button type="button" id="filter-near" aria-pressed="{{ 'true' if filters.near else 'false' }}" class="lg-chip min-h-[44px]">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s-7-6.3-7-11a7 7 0 0 1 14 0c0 4.7-7 11-7 11Z"/><circle cx="12" cy="10" r="2.5"/></svg>
+        离我最近
+      </button>
+      {% if user and following_count %}
+      <button type="button" id="filter-feed" data-active="{{ '1' if filters.feed == 'following' else '0' }}" aria-pressed="{{ 'true' if filters.feed == 'following' else 'false' }}" class="lg-chip min-h-[44px]">关注的人</button>
+      {% endif %}
+      {% if user %}
+      <label class="inline-flex min-h-[44px] cursor-pointer items-center gap-2 px-1 text-sm whitespace-nowrap text-body">
+        <input type="checkbox" id="filter-favorites" class="pm-checkbox" {{ 'checked' if filters.favorites else '' }}> 仅看收藏
+      </label>
+      {% endif %}
+    </div>
+  </section>
+
+  <div class="mt-4 flex justify-end lg:hidden">
+    <div class="lg:hidden">
+      <div class="lg-track" role="group" aria-label="浏览方式">
+        <button type="button" id="view-list" class="lg-seg-item min-h-[44px]" data-active="1" aria-pressed="true" aria-controls="panel-list">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"/></svg>列表
+        </button>
+        <button type="button" id="view-map" class="lg-seg-item min-h-[44px]" data-active="0" aria-pressed="false" aria-controls="panel-map">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3 6 6-2 6 2 6-2v14l-6 2-6-2-6 2zM9 4v14M15 6v14"/></svg>地图
+        </button>
+      </div>
     </div>
   </div>
 
-  <p class="mt-3 text-sm text-muted">共 <span id="result-total">{{ total }}</span> 个机位<span id="near-note" class="{{ '' if filters.near else 'hidden' }}"> · 已按距离排序</span></p>
-
-  {% if topics %}
-  <div class="mt-3 flex flex-wrap items-center gap-2">
-    <span class="text-sm text-muted">热门话题：</span>
-    {% for topic in topics %}
-    <a href="/explore?subject={{ topic.subject|urlencode }}" class="inline-flex items-center rounded-full px-3 py-1 text-xs bg-page text-body border border-line hover:bg-accent hover:text-white transition-colors duration-200">{{ topic.subject }} · {{ topic.count }}</a>
-    {% endfor %}
-    <a href="/topics" class="text-xs text-accent hover:underline">全部话题 →</a>
-  </div>
-  {% endif %}
-
-  <div class="mt-6 grid gap-6 lg:grid-cols-[minmax(280px,2fr)_3fr]">
-    <div id="panel-list">
-      <div id="spot-list-wrap">
+  <div class="mt-5 grid min-w-0 gap-5 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] lg:items-start lg:[--explore-map-height:clamp(394px,calc(100svh-302px),824px)]">
+    <div id="panel-list" class="min-w-0 lg:flex lg:max-h-[calc(var(--explore-map-height)+18px)] lg:flex-col">
+      <div id="result-error" class="mb-2 flex shrink-0 flex-wrap items-center justify-between gap-1 rounded-control bg-danger-soft px-3 py-1" hidden>
+        <p id="result-error-message" class="text-sm text-danger" role="alert"></p>
+        <button type="button" id="retry-results" class="lg-btn-glass text-sm">重试</button>
+      </div>
+      <div id="spot-list-wrap" class="rounded-control lg:min-h-0 lg:overflow-y-auto lg:p-1 lg:[scrollbar-gutter:stable]" role="region" aria-label="机位结果" tabindex="-1">
         {% if spots %}
-        <ul id="spot-list" class="flex flex-col gap-3" data-testid="spot-list">
+        <ul id="spot-list" class="grid gap-3" data-testid="spot-list">
           {% for spot in spots %}
           <li data-spot-id="{{ spot.id }}">{% include "partials/spot_row.html" %}</li>
           {% endfor %}
         </ul>
         {% else %}
-        <div id="spot-empty">
-          <div class="text-center py-16 px-6">
-            <h3 class="text-xl font-semibold tracking-tight text-ink">没有符合条件的机位</h3>
-            <p class="mt-2 text-body max-w-md mx-auto">可以调整筛选条件，或发布你自己的第一个机位。</p>
-            <div class="mt-6"><a href="/publish" class="text-accent hover:underline">发布机位 →</a></div>
-          </div>
-        </div>
+        {{ empty_results() }}
         {% endif %}
       </div>
-      <div id="load-more-wrap" class="mt-4 {{ '' if has_more else 'hidden' }}">
-        <button type="button" id="load-more" class="w-full inline-flex items-center justify-center rounded-full font-medium px-6 py-3 min-h-[44px] bg-surface text-ink border border-line hover:bg-page transition-colors duration-200 ease-apple active:scale-[0.98]">加载更多</button>
+      <div id="load-more-wrap" class="mt-3 shrink-0 lg:mt-2 lg:px-1 {{ '' if has_more else 'hidden' }}">
+        <button type="button" id="load-more" class="lg-btn-glass w-full text-sm">加载更多</button>
       </div>
     </div>
 
-    <div id="panel-map">
-      <div id="explore-map" class="h-[420px] lg:h-[640px] rounded-card overflow-hidden shadow-card bg-surface relative"></div>
-      <div id="map-detail" class="mt-4 hidden"></div>
+    <div id="panel-map" class="min-w-0 scroll-mt-36 lg:sticky lg:top-24">
+      <div class="lg-well relative z-0 overflow-hidden rounded-stage p-1.5 sm:p-2">
+        <div id="explore-map" class="relative z-0 h-[clamp(300px,62svh,540px)] overflow-hidden rounded-card bg-page lg:h-[var(--explore-map-height)]" role="region" aria-label="拍摄机位地图"></div>
+        <section id="map-detail" class="lg-hud-light absolute inset-x-3 bottom-8 z-10 hidden rounded-card p-2.5 sm:inset-x-5" aria-labelledby="map-title">
+          <button type="button" id="close-detail" class="absolute right-1.5 top-1.5 grid size-11 cursor-pointer place-items-center rounded-full text-body transition-colors hover:bg-page" aria-label="关闭详情">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="m6 6 12 12M6 18 18 6"/></svg>
+          </button>
+          <div class="flex gap-3 sm:gap-4">
+            <div id="map-preview" class="relative w-[26%] max-w-40 shrink-0 overflow-hidden rounded-control bg-page" hidden>
+              <img alt="" class="absolute inset-0 h-full w-full object-cover">
+            </div>
+            <div class="min-w-0 flex-1 pl-1 pt-1">
+              <p id="map-meta" class="truncate pr-10 text-xs text-body"></p>
+              <h2 id="map-title" class="mt-0.5 line-clamp-2 pr-10 text-lg font-semibold leading-tight tracking-tight text-ink"></h2>
+              <p id="map-summary" class="mt-1 line-clamp-2 text-sm text-body empty:hidden [@media(max-height:740px)]:truncate"></p>
+              <a id="map-link" class="-mb-2 inline-flex min-h-[44px] items-center gap-1.5 text-sm font-medium text-link hover:underline">查看拍摄详情
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12h15m-6-6 6 6-6 6"/></svg>
+              </a>
+            </div>
+          </div>
+        </section>
+      </div>
     </div>
   </div>
 
-  {% if recommended %}
-  <section class="mt-14">
-    <div class="flex items-end justify-between gap-4 flex-wrap">
-      <div>
-        <p class="text-sm font-medium text-accent mb-2">猜你喜欢</p>
-        <h2 class="text-2xl md:text-3xl font-semibold tracking-tight text-ink">按你的口味挑的机位</h2>
-      </div>
-      <a href="/explore?sort=hot" class="text-accent hover:underline text-sm">看看热门 →</a>
+  {% if topics %}
+  <section class="mt-8 border-t border-line pt-5" aria-label="热门话题">
+    <div class="flex flex-wrap items-center gap-2">
+      <h2 class="mr-1 text-sm font-medium text-ink">热门话题</h2>
+      {% for topic in topics %}
+      <a href="/explore?subject={{ topic.subject|urlencode }}" class="lg-chip min-h-[44px]">{{ topic.subject }} <span class="text-muted tabular-nums">{{ topic.count }}</span></a>
+      {% endfor %}
+      <a href="/topics" class="inline-flex min-h-[44px] items-center px-2 text-sm text-accent hover:underline">全部话题 →</a>
     </div>
-    <div class="mt-8 grid gap-6 sm:grid-cols-2 md:grid-cols-4">
+  </section>
+  {% endif %}
+
+  {% if recommended %}
+  <section class="mt-12">
+    <div class="flex flex-wrap items-center justify-between gap-2">
+      <h2 class="text-2xl font-semibold tracking-tight text-ink md:text-3xl">推荐机位</h2>
+      <a href="/explore?sort=hot" class="inline-flex min-h-[44px] items-center text-sm text-accent hover:underline">看看热门 →</a>
+    </div>
+    <div class="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
       {% for spot in recommended %}{% include "partials/spot_card.html" %}{% endfor %}
     </div>
   </section>
   {% endif %}
 </div>
+<template id="spot-empty-template">{{ empty_results() }}</template>
+<template id="spot-row-template">
+  <li>{% with spot = {'id': '', 'title': '', 'city': '', 'precision': '', 'subjects': [], 'description': ''} %}{% include "partials/spot_row.html" %}{% endwith %}</li>
+</template>
 {% endblock %}
+{% macro empty_results() %}
+<div id="spot-empty" class="lg-surface rounded-card text-center py-12 px-5">
+  <h2 class="text-lg font-semibold tracking-tight text-ink">没有符合条件的机位</h2>
+  <p class="mt-2 text-sm text-body">试试其他筛选条件，或分享你喜欢的拍摄位置。</p>
+  <a href="/publish" class="lg-btn-glass mt-5 text-sm">发布机位</a>
+</div>
+{% endmacro %}
 {% block scripts %}
 <script>
 window.PM_SPOTS = {{ spots|tojson }};
-window.PM_CITIES = {{ cities|tojson }};
-window.PM_FILTERS = {{ filters|tojson }};
 window.PM_HAS_MORE = {{ 'true' if has_more else 'false' }};
-window.PM_TOTAL = {{ total }};
 </script>
 <script src="/static/js/map.js" defer></script>
 <script src="/static/js/explore.js" defer></script>

@@ -2,13 +2,13 @@
 {% block title %}{{ spot.title }} — {{ app_name }}{% endblock %}
 
 {% macro comment_item(c, user, is_reply) %}
-<li data-comment-id="{{ c.id }}" class="{{ 'mt-3 rounded-card border border-line bg-page p-3' if is_reply else 'rounded-card border border-line bg-surface p-4' }}">
+<li data-comment-id="{{ c.id }}" class="{{ 'mt-2 border-l-2 border-line pl-3' if is_reply else 'lg-surface rounded-card p-4' }}">
   <div class="flex items-center justify-between">
     <span class="text-sm font-medium text-ink">{{ c.nickname }}</span>
     <span class="text-xs text-muted">{{ c.createdAt|ts }}</span>
   </div>
-  <p class="mt-2 text-body whitespace-pre-wrap break-words">{{ c.body }}</p>
-  <div class="mt-2 flex items-center gap-3 text-xs">
+  <p class="mt-2 text-body whitespace-pre-wrap [overflow-wrap:anywhere]">{{ c.body }}</p>
+  <div class="mt-2 flex flex-wrap items-center gap-2 text-xs [&>button]:min-h-[44px] [&>button]:min-w-[44px] [&>button]:cursor-pointer">
     <button type="button" data-like-comment="{{ c.id }}" data-active="{{ '1' if c.likedByViewer else '0' }}"
             class="{{ 'text-accent font-medium' if c.likedByViewer else 'text-muted hover:text-ink' }}">♥ <span data-like-count>{{ c.likeCount }}</span></button>
     <button type="button" data-reply-comment="{{ c.id }}" class="text-accent hover:underline">回复</button>
@@ -22,8 +22,8 @@
   <div data-edit-form="{{ c.id }}" class="mt-3 hidden">
     <textarea rows="2" data-edit-input="{{ c.id }}" class="w-full bg-page rounded-control px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-accent">{{ c.body }}</textarea>
     <div class="mt-2 flex gap-2">
-      <button type="button" data-edit-submit="{{ c.id }}" class="inline-flex items-center rounded-full px-4 py-1.5 text-sm bg-accent text-white">保存</button>
-      <button type="button" data-edit-cancel="{{ c.id }}" class="inline-flex items-center rounded-full px-4 py-1.5 text-sm bg-surface text-ink border border-line">取消</button>
+      <button type="button" data-edit-submit="{{ c.id }}" class="lg-btn-accent text-sm">保存</button>
+      <button type="button" data-edit-cancel="{{ c.id }}" class="lg-btn-glass text-sm">取消</button>
     </div>
   </div>
   {% endif %}
@@ -31,8 +31,8 @@
     <textarea rows="2" data-reply-input="{{ c.id }}" placeholder="回复 {{ c.nickname }}"
               class="w-full bg-page rounded-control px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-accent"></textarea>
     <div class="mt-2 flex gap-2">
-      <button type="button" data-reply-submit="{{ c.id }}" class="inline-flex items-center rounded-full px-4 py-1.5 text-sm bg-accent text-white">回复</button>
-      <button type="button" data-reply-cancel="{{ c.id }}" class="inline-flex items-center rounded-full px-4 py-1.5 text-sm bg-surface text-ink border border-line">取消</button>
+      <button type="button" data-reply-submit="{{ c.id }}" class="lg-btn-accent text-sm">回复</button>
+      <button type="button" data-reply-cancel="{{ c.id }}" class="lg-btn-glass text-sm">取消</button>
     </div>
   </div>
   <ul class="mt-1 flex flex-col" data-replies="{{ c.id }}">
@@ -43,30 +43,34 @@
 </li>
 {% endmacro %}
 {% block content %}
-<div class="max-w-[980px] mx-auto px-4 md:px-8 py-8">
-  <a href="/explore" class="text-sm text-accent hover:underline">← 返回发现</a>
+<div class="pm-wrap pt-7 pb-10 md:pt-10">
+  <a href="/explore" class="inline-flex min-h-[44px] items-center text-sm text-accent hover:underline">← 返回发现</a>
 
-  <p id="spot-error" class="mt-4 rounded-control bg-[#fdecec] text-danger px-4 py-3 text-sm hidden" role="alert"></p>
+  <p id="spot-error" class="mt-4 rounded-control bg-danger-soft text-danger px-4 py-3 text-sm hidden" role="alert"></p>
 
-  <div class="mt-4 grid gap-8 md:grid-cols-[1.2fr_1fr] md:items-start">
-    <div>
-      <div class="rounded-card overflow-hidden shadow-card bg-surface aspect-[4/3]">
+  <div class="mt-4 grid gap-6 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] lg:items-start lg:gap-10">
+    <div class="min-w-0">
+      <figure class="lg-well overflow-hidden rounded-stage p-1.5 sm:p-2">
         {% if spot.media %}
-        <img id="gallery-main" src="{{ spot.media[0].url }}" alt="{{ spot.title }} 样张" class="h-full w-full object-cover">
+        <img id="gallery-main" src="{{ spot.media[0].url }}" alt="{{ '演示配图' if spot.isDemo else spot.title ~ '样张' }}" class="max-h-[70svh] min-h-[12rem] w-full rounded-card object-contain">
         {% else %}
-        <div class="h-full w-full flex items-center justify-center text-muted">
+        <div class="flex aspect-[4/3] w-full flex-col items-center justify-center gap-3 text-sm text-muted">
           <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2Z"/><path d="M9 4v14M15 6v14"/></svg>
+          暂无样张
         </div>
         {% endif %}
-      </div>
+        {% if spot.isDemo and spot.media %}<figcaption class="px-3 py-2 text-xs text-warn">演示配图，非此地实拍。</figcaption>{% endif %}
+      </figure>
 
-      <div id="gallery-thumbs" class="mt-3 grid grid-cols-4 gap-2 {{ '' if spot.media else 'hidden' }}">
+      <div id="gallery-thumbs" class="mt-3 grid grid-cols-3 gap-2 sm:grid-cols-4 {{ '' if (spot.media|length > 1 or (spot.media and spot.isOwner)) else 'hidden' }}">
         {% for m in spot.media %}
         <div class="relative rounded-control overflow-hidden aspect-square {{ 'ring-2 ring-accent' if loop.first else '' }}" data-thumb-wrap="{{ m.id }}">
-          <img src="{{ m.url }}" alt="样张 {{ loop.index }}" data-thumb="{{ m.url }}" class="h-full w-full object-cover cursor-pointer">
+          <button type="button" data-thumb="{{ m.url }}" aria-pressed="{{ 'true' if loop.first else 'false' }}" class="h-full w-full cursor-pointer">
+            <img src="{{ m.url }}" alt="样张 {{ loop.index }}" class="h-full w-full object-cover">
+          </button>
           {% if spot.isOwner %}
           <button type="button" data-delete-media="{{ m.id }}" aria-label="删除样张"
-                  class="absolute right-1 top-1 h-6 w-6 rounded-full bg-black/60 text-white text-xs leading-6 text-center">×</button>
+                  class="lg-hud-dark absolute right-1 top-1 grid size-11 cursor-pointer place-items-center rounded-full text-xl leading-none">×</button>
           {% endif %}
         </div>
         {% endfor %}
@@ -74,24 +78,24 @@
 
       {% if spot.isOwner %}
       <div class="mt-3">
-        <button type="button" id="add-media" class="inline-flex items-center gap-2 rounded-full font-medium px-4 py-2 text-sm min-h-[40px] bg-surface text-ink border border-line hover:bg-page transition-colors duration-200 ease-apple active:scale-[0.98]">
+        <button type="button" id="add-media" class="lg-btn-glass text-sm">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
           添加样张
         </button>
         <span class="ml-2 text-xs text-muted">最多 9 张</span>
       </div>
-      <div id="media-picker" class="mt-3 hidden rounded-card border border-line bg-surface p-4">
+      <div id="media-picker" class="mt-3 hidden lg-surface rounded-card p-4">
         <p class="text-sm font-medium text-ink">选择要添加的照片</p>
         <div id="media-picker-list" class="mt-3 flex flex-wrap gap-3"><span class="text-sm text-muted">加载中…</span></div>
         <div class="mt-3 flex gap-2">
-          <button type="button" id="media-picker-cancel" class="inline-flex items-center justify-center rounded-full font-medium px-4 py-2 text-sm min-h-[40px] bg-surface text-ink border border-line hover:bg-page">取消</button>
-          <a href="/studio" class="inline-flex items-center justify-center rounded-full font-medium px-4 py-2 text-sm min-h-[40px] text-accent hover:underline">去上传新照片 →</a>
+          <button type="button" id="media-picker-cancel" class="lg-btn-glass text-sm">取消</button>
+          <a href="/studio" class="inline-flex items-center justify-center rounded-full font-medium px-4 py-2 text-sm min-h-[44px] text-accent hover:underline">去上传新照片 →</a>
         </div>
       </div>
       {% endif %}
 
       {% if spot.isOwner %}
-      <div id="edit-form" class="bg-surface rounded-card shadow-card p-6 mt-6 hidden">
+      <div id="edit-form" class="lg-surface rounded-shell p-5 mt-6 hidden sm:p-6">
         <h2 class="text-lg font-semibold text-ink">编辑机位</h2>
         <div class="mt-4 grid gap-4">
           <label class="block"><span class="block text-sm font-medium text-ink mb-1.5">标题</span><input id="edit-title" value="{{ spot.title }}" class="w-full bg-page rounded-control px-4 py-3 min-h-[44px] focus:outline-none focus:ring-2 focus:ring-accent"></label>
@@ -116,26 +120,36 @@
           <label class="block"><span class="block text-sm font-medium text-ink mb-1.5">器材或倍率建议（可选）</span><input id="edit-gear" value="{{ spot.gear }}" class="w-full bg-page rounded-control px-4 py-3 min-h-[44px] focus:outline-none focus:ring-2 focus:ring-accent"></label>
           <label class="block"><span class="block text-sm font-medium text-ink mb-1.5">通行与安全提示</span><textarea id="edit-safety" rows="2" class="w-full bg-page rounded-control px-4 py-3 focus:outline-none focus:ring-2 focus:ring-accent">{{ spot.safety }}</textarea></label>
           <div class="flex gap-2">
-            <button type="button" id="save-spot" class="inline-flex items-center justify-center rounded-full font-medium px-6 py-3 min-h-[44px] bg-accent text-white hover:bg-accent-hover transition-colors duration-200 ease-apple active:scale-[0.98]">保存</button>
-            <button type="button" id="cancel-edit" class="inline-flex items-center justify-center rounded-full font-medium px-6 py-3 min-h-[44px] bg-surface text-ink border border-line hover:bg-page transition-colors duration-200 ease-apple active:scale-[0.98]">取消</button>
+            <button type="button" id="save-spot" class="lg-btn-accent text-sm">保存</button>
+            <button type="button" id="cancel-edit" class="lg-btn-glass text-sm">取消</button>
           </div>
         </div>
       </div>
       {% endif %}
+
+      <section class="mt-5" aria-labelledby="spot-location-heading">
+        <div class="mb-2 flex items-baseline justify-between gap-3 px-1">
+          <h2 id="spot-location-heading" class="text-base font-semibold text-ink">拍摄位置</h2>
+          <span class="text-xs text-muted">{{ precision_label.get(spot.precision, spot.precision) }}</span>
+        </div>
+        <div class="lg-well rounded-card p-1.5 sm:p-2">
+          <div id="spot-map" class="relative z-0 h-[clamp(12rem,26vh,18rem)] overflow-hidden rounded-panel" role="region" aria-labelledby="spot-location-heading"></div>
+        </div>
+        {% if spot.isDemo %}<p class="mt-2 text-xs text-warn">此为演示位置，请勿据此导航。</p>{% endif %}
+      </section>
     </div>
 
     <div>
       <div class="flex items-center gap-2 text-xs text-muted flex-wrap">
         <span>{{ spot.city }}</span>
         <span>· {{ precision_label.get(spot.precision, spot.precision) }}</span>
-        {% if spot.isDemo %}<span class="inline-flex items-center rounded-full px-2.5 py-1 text-xs font-medium bg-[#fff4e5] text-[#946200]">机位数据演示</span>{% endif %}
+        {% if spot.isDemo %}<span class="lg-badge lg-badge-warn">机位数据演示</span>{% endif %}
       </div>
-      <h1 class="mt-1 text-2xl font-semibold tracking-tight text-ink">{{ spot.title }}</h1>
-      <p class="mt-1 text-sm text-muted">
-        作者：<a href="/u/{{ spot.ownerId }}" class="text-accent hover:underline">{{ spot.ownerName }}</a>
+      <h1 class="pm-title mt-3">{{ spot.title }}</h1>
+      <p class="mt-3 flex flex-wrap items-center gap-2 text-sm text-muted">
+        作者<a href="/u/{{ spot.ownerId }}" class="text-accent hover:underline">{{ spot.ownerName }}</a>
         {% if not spot.isOwner %}
-        <button type="button" id="follow-button" data-active="{{ '1' if spot.followedByViewer else '0' }}"
-                class="ml-2 inline-flex items-center rounded-full px-3 py-1 text-xs font-medium border transition-colors duration-200 {{ 'bg-accent text-white border-accent' if spot.followedByViewer else 'bg-surface text-body border-line hover:bg-page' }}">
+        <button type="button" id="follow-button" aria-label="关注作者" aria-pressed="{{ 'true' if spot.followedByViewer else 'false' }}" class="lg-chip">
           {{ '已关注' if spot.followedByViewer else '关注' }}
         </button>
         {% endif %}
@@ -145,42 +159,36 @@
       </p>
 
       <div class="mt-3 flex flex-wrap gap-2">
-        {% for s in spot.subjects %}<span class="inline-flex items-center rounded-full px-2.5 py-1 text-xs font-medium bg-page text-body border border-line">{{ s }}</span>{% endfor %}
+        {% for s in spot.subjects %}<span class="lg-badge lg-badge-neutral">{{ s }}</span>{% endfor %}
       </div>
 
       <div class="mt-4 flex gap-2 flex-wrap">
-        <button type="button" id="like-button" data-testid="like-button" data-active="{{ '1' if spot.likedByViewer else '0' }}"
-                class="inline-flex items-center gap-2 rounded-full font-medium px-4 py-2 text-sm min-h-[40px] {{ 'bg-accent text-white' if spot.likedByViewer else 'bg-surface text-ink border border-line hover:bg-page' }} transition-colors duration-200 ease-apple active:scale-[0.98]">
+        <button type="button" id="like-button" data-testid="like-button" aria-pressed="{{ 'true' if spot.likedByViewer else 'false' }}" class="lg-chip">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20s-7-4.6-7-9.5A4 4 0 0 1 12 7a4 4 0 0 1 7 3.5C19 15.4 12 20 12 20Z"/></svg>
           <span data-like-label>{{ '已赞' if spot.likedByViewer else '点赞' }} {{ spot.likeCount }}</span>
         </button>
-        <button type="button" id="favorite-button" data-testid="favorite-button" data-active="{{ '1' if spot.favoritedByViewer else '0' }}"
-                class="inline-flex items-center gap-2 rounded-full font-medium px-4 py-2 text-sm min-h-[40px] {{ 'bg-accent text-white' if spot.favoritedByViewer else 'bg-surface text-ink border border-line hover:bg-page' }} transition-colors duration-200 ease-apple active:scale-[0.98]">
+        <button type="button" id="favorite-button" data-testid="favorite-button" aria-pressed="{{ 'true' if spot.favoritedByViewer else 'false' }}" class="lg-chip">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 4 2.4 4.9 5.4.8-3.9 3.8.9 5.3-4.8-2.5-4.8 2.5.9-5.3L4.2 9.7l5.4-.8Z"/></svg>
           <span data-fav-label>{{ '已收藏' if spot.favoritedByViewer else '收藏' }} {{ spot.favoriteCount }}</span>
         </button>
-        <button type="button" id="share-spot" class="inline-flex items-center gap-2 rounded-full font-medium px-3 py-2 text-sm min-h-[40px] text-accent hover:underline">分享</button>
-        <button type="button" id="report-spot" class="inline-flex items-center gap-2 rounded-full font-medium px-3 py-2 text-sm min-h-[40px] text-accent hover:underline">举报</button>
+        <button type="button" id="share-spot" class="lg-chip">分享</button>
+        <button type="button" id="report-spot" class="inline-flex min-h-[44px] cursor-pointer items-center px-2 text-sm text-muted hover:underline">举报</button>
       </div>
 
       {% if spot.description %}<p class="mt-5 text-body">{{ spot.description }}</p>{% endif %}
 
-      <dl class="mt-5 rounded-card border border-line bg-surface divide-y divide-line">
+      <dl class="lg-surface mt-5 divide-y divide-line rounded-card px-5 py-1">
         {% for row in [('怎么站、朝哪拍', spot.howToStand or '作者未提供站位说明'), ('朝向', spot.direction or '未知'), ('适合的光线/时间', spot.bestLight or '未提供'), ('光线来源', light_source_label.get(spot.lightSource, spot.lightSource)), ('器材/倍率建议', spot.gear or '未提供'), ('通行与安全', spot.safety or '未提供'), ('坐标精度', '大致位置（非精确坐标）' if spot.precision == 'approximate' else '精确位置')] %}
-        <div class="flex gap-4 px-4 py-3">
-          <dt class="w-32 shrink-0 text-sm text-muted">{{ row[0] }}</dt>
+        <div class="grid grid-cols-[minmax(0,5.5rem)_minmax(0,1fr)] gap-4 py-3 sm:grid-cols-[8rem_minmax(0,1fr)]">
+          <dt class="text-sm text-muted">{{ row[0] }}</dt>
           <dd class="text-sm text-body">{{ row[1] }}</dd>
         </div>
         {% endfor %}
       </dl>
-      {% if spot.isDemo %}<p class="mt-3 text-xs text-[#946200]">该机位为演示数据：配图非此地实拍，请勿据此导航或进入受限区域。</p>{% endif %}
-
-      <div id="spot-map" class="mt-5 h-48 rounded-card overflow-hidden shadow-card relative"></div>
-
       {% if spot.isOwner %}
       <div class="mt-4 flex gap-2">
-        <button type="button" id="toggle-edit-spot" class="inline-flex items-center justify-center rounded-full font-medium px-4 py-2 text-sm min-h-[40px] bg-surface text-ink border border-line hover:bg-page transition-colors duration-200 ease-apple">编辑</button>
-        <button type="button" id="delete-spot" class="inline-flex items-center gap-2 rounded-full font-medium px-3 py-2 text-sm min-h-[40px] text-accent hover:underline">
+        <button type="button" id="toggle-edit-spot" class="lg-btn-glass text-sm">编辑</button>
+        <button type="button" id="delete-spot" class="lg-btn-danger text-sm">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M9 7V5h6v2M6 7l1 13h10l1-13"/></svg>删除
         </button>
       </div>
@@ -194,15 +202,15 @@
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 5h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H9l-4 4V7a2 2 0 0 1 2-2Z"/></svg>
         讨论（<span id="comment-count">{{ comments|length }}</span>）
       </h2>
-      <div class="flex gap-1 text-sm" id="comment-sort">
-        <a href="/spots/{{ spot.id }}?csort=new#comment-list" class="px-3 py-1.5 rounded-control {{ 'bg-accent text-white' if csort == 'new' else 'bg-surface text-body border border-line hover:bg-page' }}">最新</a>
-        <a href="/spots/{{ spot.id }}?csort=hot#comment-list" class="px-3 py-1.5 rounded-control {{ 'bg-accent text-white' if csort == 'hot' else 'bg-surface text-body border border-line hover:bg-page' }}">最热</a>
+      <div class="lg-track" id="comment-sort">
+        <a href="/spots/{{ spot.id }}?csort=new#comment-list" class="lg-seg-item" {% if csort == 'new' %}aria-current="page"{% endif %}>最新</a>
+        <a href="/spots/{{ spot.id }}?csort=hot#comment-list" class="lg-seg-item" {% if csort == 'hot' %}aria-current="page"{% endif %}>最热</a>
       </div>
     </div>
     {% if user %}
-    <form id="comment-form" class="mt-4 flex gap-2 items-start">
-      <textarea id="comment-input" data-testid="comment-input" rows="2" placeholder="分享你的拍法或提问" class="flex-1 w-full bg-page rounded-control text-ink placeholder:text-muted px-4 py-3 focus:outline-none focus:ring-2 focus:ring-accent transition-all duration-200 ease-apple"></textarea>
-      <button type="submit" id="comment-submit" data-testid="comment-submit" class="inline-flex items-center justify-center rounded-full font-medium px-6 py-3 min-h-[44px] bg-accent text-white hover:bg-accent-hover transition-colors duration-200 ease-apple active:scale-[0.98] disabled:opacity-50">发表</button>
+    <form id="comment-form" class="mt-4 flex items-center gap-3">
+      <textarea id="comment-input" data-testid="comment-input" rows="2" placeholder="分享你的拍法或提问" aria-label="评论" class="min-w-0 flex-1 w-full bg-page rounded-control text-ink placeholder:text-muted px-4 py-3 focus:outline-none focus:ring-2 focus:ring-accent transition-all duration-200 ease-apple"></textarea>
+      <button type="submit" id="comment-submit" data-testid="comment-submit" class="lg-btn-accent text-sm">发表</button>
     </form>
     {% else %}
     <p class="mt-4 text-sm text-body"><a href="/login" class="text-accent hover:underline">登录</a> 后可以参与讨论。</p>
@@ -221,13 +229,10 @@
   {% if suggestions %}
   <section class="mt-14">
     <div class="flex items-end justify-between gap-4 flex-wrap">
-      <div>
-        <p class="text-sm font-medium text-accent mb-2">{{ '相关机位' if related else '猜你喜欢' }}</p>
-        <h2 class="text-2xl md:text-3xl font-semibold tracking-tight text-ink">{{ '同题材或同城市，还有这些' if related else '附近还有这些机位' }}</h2>
-      </div>
-      <a href="/explore" class="text-accent hover:underline text-sm">去发现更多 →</a>
+      <h2 class="text-2xl md:text-3xl font-semibold tracking-tight text-ink">{{ '相关机位' if related else '推荐机位' }}</h2>
+      <a href="/explore" class="pm-text-action text-sm">去发现更多 <span aria-hidden="true">→</span></a>
     </div>
-    <div class="mt-8 grid gap-6 sm:grid-cols-2 md:grid-cols-4">
+    <div class="mt-5 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
       {% for item in suggestions %}
         {% set spot = item %}
         {% include "partials/spot_card.html" %}

@@ -34,18 +34,18 @@ router = APIRouter()
 
 FEATURES = [
     {
-        "title": "说得具体",
-        "body": "指出画面依据，告诉你可以先做什么，而不是泛泛夸赞或审美打分。",
+        "title": "照片点评",
+        "body": "看清画面亮点，找到最值得调整的地方。",
         "icon": '<path d="M12 3v4M12 17v4M4.5 12h4M15.5 12h4M6.7 6.7l2.8 2.8M14.5 14.5l2.8 2.8M17.3 6.7l-2.8 2.8M9.5 14.5l-2.8 2.8"/>',
     },
     {
-        "title": "改得明白",
-        "body": "区分“原图可修”和“需要重拍”，只对已经实现的处理提供一键预览与导出。",
+        "title": "修图预览",
+        "body": "试调曝光、色彩和构图，满意后导出。",
         "icon": '<path d="M5 8h14M5 16h14"/><circle cx="9" cy="8" r="2"/><circle cx="15" cy="16" r="2"/>',
     },
     {
-        "title": "去得有据",
-        "body": "机位不是一句地名，而是样张、站位、方向、条件和来源的组合。",
+        "title": "机位地图",
+        "body": "从样张找到站位、拍摄方向和合适的光线。",
         "icon": '<path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2Z"/><path d="M9 4v14M15 6v14"/>',
     },
 ]
@@ -159,7 +159,7 @@ def explore_page(request: Request):
         except ValueError:
             near = None
     sort = params.get("sort") or "latest"
-    if sort not in {"latest", "hot", "commented", "near"}:
+    if sort not in {"latest", "hot", "commented", "near", "near_hot"}:
         sort = "latest"
     feed = params.get("feed") or ""
     result = list_spots(
@@ -263,7 +263,8 @@ def collection_detail_page(collection_id: str, request: Request):
             "user": user,
             "active": "me",
             "collection": collection,
-            "favorites": [spot for spot in favorites if spot["id"] not in in_collection],
+            "favorites": favorites,
+            "in_collection": in_collection,
         },
     )
 
@@ -400,7 +401,7 @@ def notifications_page(request: Request):
             "login_required.html",
             {"user": None, "active": "", "reason": "登录后即可查看与管理你自己的内容。"},
         )
-    from ..services.notifications import list_notifications, unread_count
+    from ..services.notifications import count_notifications, list_notifications, unread_count
 
     return templates.TemplateResponse(
         request,
@@ -408,7 +409,8 @@ def notifications_page(request: Request):
         {
             "user": user,
             "active": "",
-            "items": list_notifications(user["id"]),
+            "items": list_notifications(user["id"], limit=30),
+            "total": count_notifications(user["id"]),
             "unread": unread_count(user["id"]),
         },
     )

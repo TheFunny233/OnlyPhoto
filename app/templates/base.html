@@ -9,43 +9,43 @@
   <meta name="theme-color" content="#f5f5f7">
   <link rel="manifest" href="/static/manifest.webmanifest">
   <link rel="icon" href="/static/icon.svg?v=2" type="image/svg+xml">
+  <style>
+    @media (prefers-reduced-motion: no-preference) {
+      @view-transition { navigation: auto; }
+    }
+  </style>
   <link rel="stylesheet" href="/static/app.css">
   {% block head %}{% endblock %}
 </head>
 <body class="min-h-screen flex flex-col">
   <a href="#main" class="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-50 focus:bg-surface focus:px-4 focus:py-2 focus:rounded-control focus:shadow-card">跳到主要内容</a>
 
-  <header class="pm-header sticky top-0 z-40 bg-surface/95 backdrop-blur border-b border-line">
-    <nav class="max-w-[980px] mx-auto px-4 md:px-8 h-14 flex items-center justify-between gap-2" aria-label="主导航">
-      <a href="/" class="flex h-14 items-center shrink-0" aria-label="{{ app_name }} 首页">
-        <picture>
-          <source media="(min-width: 640px)" srcset="/static/logo.svg" width="155" height="30">
-          <img src="/static/icon.svg?v=2" alt="" width="32" height="32">
-        </picture>
+  <header class="pm-header sticky top-0 z-40">
+    <nav class="lg-dock pm-header-capsule" aria-label="主导航">
+      <a href="/" class="pm-brand" aria-label="{{ app_name }} 首页" {% if active == 'home' %}aria-current="page"{% endif %}>
+        <img src="/static/logo.svg" alt="" width="155" height="30">
       </a>
-      <div class="hidden md:flex items-center gap-2 text-sm">
+      <div class="pm-header-links lg-track">
         {% for item in nav_links %}
           <a href="{{ item.href }}"
-             class="px-2 py-2 rounded-control whitespace-nowrap transition-colors duration-200 ease-apple hover:bg-page {% if active == item.key %}text-ink font-medium{% else %}text-body{% endif %}"
-             {% if active == item.key %}aria-current="page"{% endif %}>
-            <span class="nav-long">{{ item.label }}</span><span class="nav-short">{{ item.short }}</span>
-          </a>
+             class="lg-seg-item" {% if active == item.key %}aria-current="page"{% endif %}>{{ item.label }}</a>
         {% endfor %}
       </div>
-      <div class="flex items-center gap-0.5 sm:gap-1">
+      <div class="pm-header-actions">
         {% if user %}
           <a href="/notifications" id="nav-notifications" aria-label="通知"
-             class="relative px-2 py-2 rounded-control text-body hover:bg-page transition-colors duration-200 ease-apple">
+             class="pm-nav-action relative" {% if request and request.url.path == '/notifications' %}aria-current="page"{% endif %}>
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9a6 6 0 1 1 12 0c0 5 2 6 2 6H4s2-1 2-6"/><path d="M10.5 20a1.8 1.8 0 0 0 3 0"/></svg>
             <span id="nav-notification-badge" class="hidden absolute -top-0.5 -right-0.5 min-w-[18px] h-[18px] rounded-full bg-danger text-white text-[10px] leading-[18px] text-center px-1">0</span>
           </a>
-          <a href="/me" data-testid="nav-me" class="hidden md:flex items-center gap-1.5 px-2.5 py-2 rounded-control text-body hover:bg-page transition-colors duration-200 ease-apple">
+          <a href="/me" data-testid="nav-me" class="pm-nav-action pm-header-profile" aria-label="个人空间 · {{ user.nickname }}"
+             {% if active in ['me', 'profile'] %}aria-current="page"{% endif %}>
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="3.5"/><path d="M5 20c0-3.3 3.1-6 7-6s7 2.7 7 6"/></svg>
-            <span class="max-w-[6rem] truncate">{{ user.nickname }}</span>
+            <span class="hidden min-[900px]:block max-w-[9rem] truncate">{{ user.nickname }}</span>
           </a>
         {% else %}
-          <a href="/login" class="px-2 py-2 rounded-control whitespace-nowrap text-body hover:bg-page transition-colors duration-200 ease-apple">登录</a>
-          <a href="/register" class="hidden sm:inline-flex px-3 sm:px-4 py-2 rounded-full whitespace-nowrap bg-accent text-white font-medium hover:bg-accent-hover transition-colors duration-200 ease-apple">注册</a>
+          <a href="/login" class="pm-nav-action">登录</a>
+          <a href="/register" class="lg-btn-accent pm-header-signup">注册</a>
         {% endif %}
       </div>
     </nav>
@@ -55,13 +55,13 @@
     {% block content %}{% endblock %}
   </main>
 
-  <footer class="bg-page border-t border-line mt-16">
-    <div class="max-w-[980px] mx-auto px-4 md:px-8 py-12 grid gap-8 md:grid-cols-3 text-sm">
+  <footer class="pm-footer mt-16">
+    <div class="pm-wrap pm-footer-content text-sm">
       <div>
         <img src="/static/logo.svg" alt="{{ app_name }}" width="124" height="24" loading="lazy">
         <p class="text-muted mt-2 max-w-xs">看懂这张照片，拍好下一张。</p>
       </div>
-      <div class="flex flex-col gap-2">
+      <div class="pm-footer-links pm-footer-product">
         <span class="font-medium text-ink">产品</span>
         <a href="/studio" class="text-body hover:text-accent">分析工作台</a>
         <a href="/explore" class="text-body hover:text-accent">发现机位</a>
@@ -69,7 +69,7 @@
         <a href="/about" class="text-body hover:text-accent">关于 {{ app_name }}</a>
         <a href="/scoring-guide" class="text-body hover:text-accent">AI 评分口径</a>
       </div>
-      <div class="flex flex-col gap-2">
+      <div class="pm-footer-links">
         <span class="font-medium text-ink">数据与地图</span>
         <a href="/privacy" class="text-body hover:text-accent">数据使用说明</a>
         <a href="{{ map_copyright_url }}" class="text-body hover:text-accent" target="_blank" rel="noreferrer noopener">© {{ map_attribution }}</a>
@@ -77,8 +77,8 @@
     </div>
   </footer>
 
-  <nav class="pm-tabbar md:hidden" aria-label="底部导航">
-    <div class="pm-tabbar-inner">
+  <nav class="pm-tabbar" aria-label="底部导航">
+    <div class="pm-tabbar-inner lg-dock">
       <a href="/studio" class="pm-tab" {% if active == 'studio' %}data-active="true" aria-current="page"{% endif %}>
         <svg class="pm-tab-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.6"/><rect x="14" y="3" width="7" height="7" rx="1.6"/><rect x="3" y="14" width="7" height="7" rx="1.6"/><rect x="14" y="14" width="7" height="7" rx="1.6"/></svg>
         <span class="pm-tab-label">工作台</span>

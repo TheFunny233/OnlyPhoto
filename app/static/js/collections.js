@@ -38,12 +38,7 @@
         const card = button.closest('[data-collection-id]');
         if (card) card.remove();
         const grid = document.getElementById('collection-grid');
-        if (grid && grid.querySelectorAll('[data-collection-id]').length === 0) {
-          grid.insertAdjacentHTML(
-            'beforeend',
-            '<p class="text-body" id="collection-empty">还没有收藏夹。创建一个，把收藏的机位整理进来。</p>',
-          );
-        }
+        if (grid && !grid.querySelector('[data-collection-id]')) document.getElementById('collection-empty').hidden = false;
       } catch (err) {
         setError(err.message);
       }
@@ -58,7 +53,10 @@
   const picker = document.getElementById('favorites-picker');
   if (toggle && picker) {
     toggle.addEventListener('click', function () {
-      picker.classList.toggle('hidden');
+      window.PM.togglePanel(picker);
+      const expanded = !picker.classList.contains('hidden');
+      toggle.setAttribute('aria-expanded', String(expanded));
+      if (expanded) document.getElementById('favorites-picker-label').focus({ preventScroll: true });
     });
   }
 
@@ -79,16 +77,22 @@
 
   document.querySelectorAll('[data-remove-spot]').forEach(function (button) {
     button.addEventListener('click', async function () {
+      button.disabled = true;
       try {
-        await window.PM.del(
-          '/api/collections/' + collectionId + '/spots/' + button.getAttribute('data-remove-spot'),
-        );
-        const card = button.closest('[data-collection-spot]');
-        if (card) card.remove();
-        const count = document.getElementById('collection-count');
-        if (count) count.textContent = String(Math.max(0, Number(count.textContent) - 1));
+        const spotId = button.dataset.removeSpot;
+        await window.PM.del('/api/collections/' + collectionId + '/spots/' + spotId);
+        button.closest('[data-collection-spot]').remove();
+        const remaining = document.querySelectorAll('[data-collection-spot]').length;
+        document.getElementById('collection-count').textContent = String(remaining);
+        document.getElementById('collection-spots-empty').hidden = remaining !== 0;
+        const option = picker.querySelector('[data-add-spot="' + CSS.escape(spotId) + '"]');
+        if (option) {
+          option.hidden = false;
+          document.getElementById('favorites-picker-empty').hidden = true;
+        }
       } catch (err) {
         setError(err.message);
+        button.disabled = false;
       }
     });
   });

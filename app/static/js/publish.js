@@ -13,8 +13,12 @@
   };
 
   function setError(message) {
-    errorEl.textContent = message || '';
-    errorEl.classList.toggle('hidden', !message);
+    if (message) window.PM.showError(errorEl, message);
+    else window.PM.clearError(errorEl);
+  }
+
+  for (const field of ['f-city', 'f-title', 'publish-confirm']) {
+    document.getElementById(field).addEventListener('input', () => setError(null));
   }
 
   window.PM.createMap({
@@ -28,6 +32,7 @@
         state.lat = lat;
         state.lng = lng;
         document.getElementById('coord-label').textContent = lat.toFixed(4) + ', ' + lng.toFixed(4);
+        if (value('f-city')) setError(null);
         if (state.mapApi) state.mapApi.setPick({ lat, lng });
       },
     },
@@ -41,11 +46,11 @@
       state.precision = button.getAttribute('data-precision');
       document.querySelectorAll('[data-precision]').forEach(function (b) {
         const active = b.getAttribute('data-precision') === state.precision;
-        b.className =
-          'px-3 py-1.5 rounded-full text-sm border ' +
-          (active ? 'bg-accent text-white border-accent' : 'bg-surface border-line text-body');
+        b.dataset.active = active ? '1' : '0';
+        b.setAttribute('aria-pressed', String(active));
       });
-      document.getElementById('precision-warning').classList.toggle('hidden', state.precision !== 'exact');
+      window.PM.syncPill(button, true);
+      document.getElementById('precision-warning').hidden = state.precision !== 'exact';
     });
   });
 
@@ -54,9 +59,8 @@
     document.querySelectorAll('[data-photo]').forEach(function (b) {
       const value = b.getAttribute('data-photo');
       const active = (state.photoId && value === state.photoId) || (!state.photoId && value === 'none');
-      b.classList.toggle('border-accent', !!active);
-      b.classList.toggle('ring-2', !!active && value !== 'none');
-      b.classList.toggle('ring-accent/40', !!active && value !== 'none');
+      b.dataset.selected = active ? '1' : '0';
+      b.setAttribute('aria-pressed', String(Boolean(active)));
     });
   }
   document.querySelectorAll('[data-photo]').forEach(function (button) {
@@ -74,27 +78,29 @@
       else state.subjects.push(value);
       const active = state.subjects.indexOf(value) >= 0;
       button.setAttribute('aria-pressed', active ? 'true' : 'false');
-      button.className =
-        'px-3 py-1.5 rounded-full text-sm border ' +
-        (active ? 'bg-accent text-white border-accent' : 'bg-surface border-line text-body');
     });
   });
 
   function showStep(step) {
+    const previous = state.step;
+    setError(null);
     state.step = step;
     document.querySelectorAll('[data-step-panel]').forEach(function (panel) {
-      panel.classList.toggle('hidden', Number(panel.getAttribute('data-step-panel')) !== step);
+      const active = Number(panel.dataset.stepPanel) === step;
+      window.PM.togglePanel(panel, active, step < previous ? 'pm-step-enter-back' : 'pm-step-enter-forward');
+      if (active && step !== previous) panel.querySelector('h2').focus();
     });
-    document.querySelectorAll('[data-step-badge]').forEach(function (badge) {
-      const index = Number(badge.getAttribute('data-step-badge'));
-      badge.className =
-        'inline-flex items-center justify-center h-6 w-6 rounded-full text-xs ' +
-        (index <= step ? 'bg-accent text-white' : 'bg-page text-muted');
+    document.querySelectorAll('[data-step-indicator]').forEach(function (item) {
+      const index = Number(item.dataset.stepIndicator);
+      const badge = item.querySelector('[data-step-badge]');
+      if (index === step) item.setAttribute('aria-current', 'step');
+      else item.removeAttribute('aria-current');
+      badge.classList.toggle('bg-accent', index <= step);
+      badge.classList.toggle('text-white', index <= step);
+      badge.classList.toggle('bg-page', index > step);
+      badge.classList.toggle('text-muted', index > step);
     });
-    document.querySelectorAll('[data-step-label]').forEach(function (label) {
-      const index = Number(label.getAttribute('data-step-label'));
-      label.className = index === step ? 'text-ink font-medium' : 'text-muted';
-    });
+    if (step === 0 && state.mapApi) state.mapApi.resize();
     document.getElementById('prev-step').disabled = step === 0;
     document.getElementById('next-step').classList.toggle('hidden', step === 3);
     document.getElementById('publish-submit').classList.toggle('hidden', step !== 3);
@@ -112,7 +118,7 @@
     document.getElementById('r-title').textContent = value('f-title') || '（未填写标题）';
     document.getElementById('r-subjects').innerHTML = state.subjects
       .map(function (s) {
-        return '<span class="inline-flex items-center rounded-full px-2.5 py-1 text-xs font-medium bg-page text-body border border-line">' + window.PM.escapeHtml(s) + '</span>';
+        return '<span class="lg-badge lg-badge-neutral">' + window.PM.escapeHtml(s) + '</span>';
       })
       .join('');
     document.getElementById('r-how').textContent = value('f-how') || '（未填写站位说明）';

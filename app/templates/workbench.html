@@ -2,140 +2,168 @@
 {% block title %}分析 — {{ app_name }}{% endblock %}
 {% block head %}<link rel="stylesheet" href="/static/workbench.css">{% endblock %}
 {% block content %}
-<div class="max-w-[980px] mx-auto px-4 md:px-8 py-10">
+<div class="pm-wrap workbench-page py-5 md:py-7">
 {% if not user %}
   <div class="text-center py-16">
     <h1 class="text-2xl font-semibold text-ink">请先登录</h1>
-    <div class="mt-6"><a href="/login" class="inline-flex items-center justify-center rounded-full font-medium px-6 py-3 min-h-[44px] bg-accent text-white hover:bg-accent-hover transition-colors duration-200 ease-apple active:scale-[0.98]">登录</a></div>
+    <div class="mt-6"><a href="/login" class="lg-btn-accent">登录</a></div>
   </div>
 {% elif not_found %}
   <div class="text-center py-16">
     <h1 class="text-2xl font-semibold text-ink">照片不存在或无权访问</h1>
-    <div class="mt-6"><a href="/studio" class="inline-flex items-center justify-center rounded-full font-medium px-6 py-3 min-h-[44px] bg-surface text-ink border border-line hover:bg-page transition-colors duration-200 ease-apple active:scale-[0.98]">返回工作台</a></div>
+    <div class="mt-6"><a href="/studio" class="lg-btn-glass">返回工作台</a></div>
   </div>
 {% else %}
   {% set photo = detail.photo %}
   {% set analysis = detail.analysis %}
   {% set receipt = detail.receipt %}
-  <div class="flex items-center justify-between gap-3 flex-wrap">
-    <div class="min-w-0">
-      <h1 class="text-2xl font-semibold tracking-tight text-ink truncate">{{ photo.originalName }}</h1>
-      <p class="text-sm text-muted mt-0.5">{{ photo.width }}×{{ photo.height }} · {{ (photo.bytes // 1024) }} KB</p>
+  <header class="wb-header">
+    <div class="wb-identity">
+      <a href="/studio" class="lg-btn-glass wb-back" aria-label="返回分析工作台" title="返回分析工作台">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m14 6-6 6 6 6"/></svg>
+      </a>
+      <div class="min-w-0">
+        <h1 class="workbench-title text-ink">{{ photo.originalName }}</h1>
+        <p class="text-sm text-muted mt-1 tabular-nums">{{ photo.width }} × {{ photo.height }} · {{ (photo.bytes // 1024) }} KB</p>
+      </div>
     </div>
     <div class="flex gap-2">
       <button type="button" id="toggle-edit" data-testid="toggle-edit"
-              class="inline-flex items-center gap-2 rounded-full font-medium px-4 py-2 text-sm min-h-[40px] bg-surface text-ink border border-line hover:bg-page transition-colors duration-200 ease-apple active:scale-[0.98]">
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 8h14M5 16h14"/><circle cx="9" cy="8" r="2"/><circle cx="15" cy="16" r="2"/></svg>
+              class="lg-btn-glass text-sm" aria-controls="edit-panel workbench-inspector" aria-expanded="false">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h3m4 0h9M4 16h9m4 0h3"/><circle cx="9" cy="8" r="2"/><circle cx="15" cy="16" r="2"/></svg>
         <span id="toggle-edit-label">编辑预览</span>
       </button>
-      <button type="button" id="delete-photo" aria-label="删除照片"
-              class="inline-flex items-center gap-2 rounded-full font-medium px-3 py-2 text-sm min-h-[40px] text-accent hover:underline transition-colors duration-200 ease-apple">
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M9 7V5h6v2M6 7l1 13h10l1-13"/></svg>
-        删除
+      <button type="button" id="delete-photo" aria-label="删除照片" title="删除照片" class="lg-btn-glass wb-delete">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M9 7V5h6v2M6 7l1 13h10l1-13"/></svg>
       </button>
     </div>
-  </div>
+  </header>
 
-  <div class="mt-6 grid gap-8 lg:grid-cols-[1.05fr_1fr] lg:items-start">
-    <div class="workbench-preview" role="region" aria-label="照片预览与调整" tabindex="0">
-      <div class="bg-surface rounded-card shadow-card p-4">
+  <p id="wb-error" class="studio-alert mt-4 hidden" role="alert"></p>
+
+  <div class="workbench-grid mt-5 md:mt-6">
+    <div class="workbench-preview" role="region" aria-label="照片预览" tabindex="0">
+      <div class="wb-viewer rounded-stage" style="--image-width-ratio: {{ photo.width / photo.height }}">
         <div id="view-panel">
-          <div id="annotation-stage" class="relative mx-auto w-full overflow-hidden rounded-card bg-page" style="aspect-ratio: {{ photo.width }} / {{ photo.height }}; max-width: {{ '100%' if photo.width >= photo.height else (photo.width / photo.height * 100)|round(2) ~ '%' }}">
-            <img id="view-image" src="{{ photo.mediaUrl }}" alt="{{ photo.originalName }}" class="h-full w-full object-contain">
+          <div class="wb-image-wrap">
+            <div id="annotation-stage" class="wb-image-stage relative mx-auto overflow-hidden rounded-panel" style="aspect-ratio: {{ photo.width }} / {{ photo.height }}">
+              <img id="view-image" src="{{ photo.mediaUrl }}" alt="{{ photo.originalName }}" class="h-full w-full object-contain">
             {% if analysis %}
               {% for f in (analysis.strengths + analysis.improvements) if f.region %}
-              <button type="button" class="region-box absolute rounded-[6px] ring-2 ring-accent bg-accent/10 hover:bg-accent/20 transition-opacity duration-200" data-region="{{ f.id }}"
+              <button type="button" class="region-box absolute" data-region="{{ f.id }}" aria-pressed="false"
                       style="left: {{ (f.region.x * 100)|round(3) }}%; top: {{ (f.region.y * 100)|round(3) }}%; width: {{ (f.region.width * 100)|round(3) }}%; height: {{ (f.region.height * 100)|round(3) }}%;"
                       aria-label="标注：{{ f.title }}"></button>
               {% endfor %}
             {% endif %}
             </div>
+          </div>
+          <div class="wb-viewer-bar">
+            <span class="wb-viewer-label">原图</span>
           {% if analysis and (analysis.strengths|selectattr('region')|list or analysis.improvements|selectattr('region')|list) %}
-          <p id="region-hint" class="mt-3 text-xs text-muted">点击照片上的高亮框，这里会显示该处的点评。</p>
+            <p id="region-hint" class="text-xs">选择框选区域可查看点评</p>
           {% endif %}
+          </div>
           <div id="region-detail" data-testid="region-detail" role="region" aria-live="polite"
-               class="mt-3 hidden rounded-card border border-line bg-surface p-4 text-left"></div>
+               class="wb-region-detail hidden rounded-panel p-4 text-left"></div>
         </div>
 
         <div id="edit-panel" class="hidden">
-          <div class="flex items-center justify-between mb-3">
-            <span id="edit-mode-label" class="text-sm text-body">修改预览</span>
-            <button type="button" id="toggle-compare" data-testid="toggle-compare" class="text-sm text-accent hover:underline">对比原图</button>
+          <div class="wb-image-wrap wb-edited-image">
+            <canvas id="edit-canvas" class="mx-auto rounded-panel" aria-label="修改后的预览"></canvas>
+            <img id="original-image" src="{{ photo.mediaUrl }}" alt="{{ photo.originalName }}" class="hidden mx-auto rounded-panel">
           </div>
-          <canvas id="edit-canvas" class="max-w-full h-auto rounded-card" aria-label="修改后的预览"></canvas>
-          <img id="original-image" src="{{ photo.mediaUrl }}" alt="{{ photo.originalName }}" class="hidden max-w-full h-auto rounded-card">
-          <p class="mt-3 text-xs text-muted">导出会去掉 GPS 等元数据，也不会把分析标注烧录进照片。原图不会被覆盖。</p>
+          <div class="wb-viewer-bar">
+            <span id="edit-mode-label" class="wb-viewer-label" aria-live="polite">修改预览</span>
+            <button type="button" id="toggle-compare" data-testid="toggle-compare" class="wb-compare lg-hud-dark rounded-full" aria-pressed="false">对比原图</button>
+          </div>
         </div>
       </div>
+    </div>
 
-      <p id="wb-error" class="mt-4 rounded-control bg-[#fdecec] text-danger px-4 py-3 text-sm hidden" role="alert"></p>
-
-      <div id="edit-controls" class="hidden bg-surface rounded-card shadow-card p-6 mt-6">
-        <h2 class="text-lg font-semibold tracking-tight text-ink">调整</h2>
-        <p class="text-sm text-muted mt-1">以下是建议参数，可继续调整，不是唯一正确答案。</p>
+    <div id="workbench-inspector" class="workbench-inspector">
+      <section id="edit-controls" aria-labelledby="edit-controls-heading" class="hidden wb-inspector">
+        <h2 id="edit-controls-heading" class="wb-edit-heading text-xl font-semibold tracking-tight text-ink" tabindex="-1">调整照片</h2>
         {% if analysis and analysis.recommendedRecipe %}
         <div class="mt-3">
           <button type="button" id="apply-recommended" data-testid="apply-recommended"
-                  class="inline-flex items-center gap-2 rounded-full font-medium px-4 py-2 text-sm min-h-[40px] bg-surface text-ink border border-line hover:bg-page transition-colors duration-200 ease-apple active:scale-[0.98]">
+                  class="lg-btn-glass text-sm">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
             应用 AI 建议参数
           </button>
-          <span class="ml-2 text-xs text-muted">一次性套用建议的曝光/对比/饱和/暖冷与裁切</span>
         </div>
         {% endif %}
-        <div class="mt-4 flex flex-col gap-5">
+        <div class="mt-4 grid gap-x-5 gap-y-2 min-[530px]:grid-cols-2">
           {% for slider in [('exposure', '曝光', 'exposureEv', -1, 1, 0.05), ('contrast', '对比度', 'contrast', -20, 20, 1), ('saturation', '饱和度', 'saturation', -20, 20, 1), ('warmth', '暖冷（近似）', 'warmth', -20, 20, 1)] %}
           <label class="block">
-            <span class="flex items-center justify-between text-sm text-body"><span>{{ slider[1] }}</span><span class="text-ink tabular-nums" data-value="{{ slider[2] }}"></span></span>
-            <input type="range" data-slider="{{ slider[2] }}" data-testid="slider-{{ slider[0] }}" min="{{ slider[3] }}" max="{{ slider[4] }}" step="{{ slider[5] }}" class="mt-2 w-full accent-[#0071e3]">
+            <span class="flex items-center justify-between gap-2 text-sm text-body"><span>{{ slider[1] }}</span><span aria-hidden="true" class="wb-slider-value" data-value="{{ slider[2] }}"></span></span>
+            <span class="pm-range-wrap">
+              <span class="pm-range-rail" aria-hidden="true"><span class="pm-range-fill"></span><span class="pm-range-zero"></span></span>
+              <input type="range" data-slider="{{ slider[2] }}" data-testid="slider-{{ slider[0] }}" min="{{ slider[3] }}" max="{{ slider[4] }}" step="{{ slider[5] }}" class="pm-range">
+            </span>
           </label>
           {% endfor %}
         </div>
 
-        <div class="mt-6">
+        {% if (detail.recipe and detail.recipe.crop) or (analysis and analysis.recommendedRecipe and analysis.recommendedRecipe.crop) %}
+        <div class="mt-3 border-t border-line pt-4">
           <p class="text-sm font-medium text-ink">裁切</p>
           <div class="mt-3 flex gap-2 flex-wrap">
-            <button type="button" id="crop-none" class="inline-flex items-center justify-center rounded-full font-medium px-4 py-2 text-sm min-h-[40px] bg-surface text-ink border border-line hover:bg-page transition-colors duration-200 ease-apple">不裁切</button>
+            <button type="button" id="crop-none" class="lg-btn-glass text-sm">不裁切</button>
             {% if analysis and analysis.recommendedRecipe and analysis.recommendedRecipe.crop %}
-            <button type="button" id="crop-suggest" class="inline-flex items-center justify-center rounded-full font-medium px-4 py-2 text-sm min-h-[40px] bg-surface text-ink border border-line hover:bg-page transition-colors duration-200 ease-apple">应用建议裁切</button>
+            <button type="button" id="crop-suggest" class="lg-btn-glass text-sm">应用建议裁切</button>
             {% endif %}
           </div>
           <div id="crop-sliders" class="mt-4 grid grid-cols-2 gap-4 hidden">
-            {% for slider in [('crop-x', '裁切 X', 'x', 0, 80, 1), ('crop-y', '裁切 Y', 'y', 0, 80, 1), ('crop-w', '裁切宽度', 'width', 20, 100, 1), ('crop-h', '裁切高度', 'height', 20, 100, 1)] %}
+            {% for slider in [('crop-x', '左侧起点', 'x', 0, 80, 1), ('crop-y', '顶部起点', 'y', 0, 80, 1), ('crop-w', '裁切宽度', 'width', 20, 100, 1), ('crop-h', '裁切高度', 'height', 20, 100, 1)] %}
             <label class="block">
-              <span class="flex items-center justify-between text-sm text-body"><span>{{ slider[1] }}</span><span class="text-ink tabular-nums" data-crop-value="{{ slider[2] }}"></span></span>
-              <input type="range" data-crop="{{ slider[2] }}" min="{{ slider[3] }}" max="{{ slider[4] }}" step="{{ slider[5] }}" class="mt-2 w-full accent-[#0071e3]">
+              <span class="flex items-center justify-between gap-2 text-sm text-body"><span>{{ slider[1] }}</span><span aria-hidden="true" class="wb-slider-value" data-crop-value="{{ slider[2] }}"></span></span>
+              <span class="pm-range-wrap">
+                <span class="pm-range-rail" aria-hidden="true"><span class="pm-range-fill"></span></span>
+                <input type="range" data-crop="{{ slider[2] }}" min="{{ slider[3] }}" max="{{ slider[4] }}" step="{{ slider[5] }}" class="pm-range">
+              </span>
             </label>
             {% endfor %}
           </div>
         </div>
+        {% endif %}
 
-        <div class="mt-6 flex flex-wrap gap-2">
-          <button type="button" id="save-recipe" data-testid="save-recipe" class="inline-flex items-center gap-2 rounded-full font-medium px-6 py-3 min-h-[44px] bg-accent text-white hover:bg-accent-hover transition-colors duration-200 ease-apple active:scale-[0.98]">保存方案</button>
-          <button type="button" id="reset-recipe" data-testid="reset-recipe" class="inline-flex items-center justify-center rounded-full font-medium px-6 py-3 min-h-[44px] bg-surface text-ink border border-line hover:bg-page transition-colors duration-200 ease-apple active:scale-[0.98]">复原原图</button>
-          <button type="button" id="export-jpeg" data-testid="export-jpeg" class="inline-flex items-center justify-center rounded-full font-medium px-6 py-3 min-h-[44px] bg-surface text-ink border border-line hover:bg-page transition-colors duration-200 ease-apple active:scale-[0.98]">导出 JPEG</button>
-          <button type="button" id="export-webp" data-testid="export-webp" class="inline-flex items-center justify-center rounded-full font-medium px-6 py-3 min-h-[44px] bg-surface text-ink border border-line hover:bg-page transition-colors duration-200 ease-apple active:scale-[0.98]">导出 WebP</button>
+        <div class="wb-edit-actions mt-4 border-t border-line pt-4">
+          <div class="wb-save-row">
+            <button type="button" id="save-recipe" data-testid="save-recipe" class="lg-btn-accent text-sm">保存方案</button>
+            <button type="button" id="reset-recipe" data-testid="reset-recipe" class="wb-quiet-action text-sm">复原原图</button>
+            <p id="unsaved-hint" class="wb-edit-status" role="status"></p>
+          </div>
+
+          <div class="wb-export-row">
+            <div>
+              <h3 id="export-heading" class="text-sm font-medium text-ink">导出副本</h3>
+              <p class="text-xs text-muted">保留原图，<span class="inline-block">副本移除 GPS 等元数据。</span></p>
+            </div>
+            <div class="wb-file-types" role="group" aria-labelledby="export-heading">
+              <button type="button" id="export-jpeg" data-testid="export-jpeg" aria-label="导出 JPEG" class="wb-quiet-action text-sm">JPEG</button>
+              <button type="button" id="export-webp" data-testid="export-webp" aria-label="导出 WebP" class="wb-quiet-action text-sm">WebP</button>
+            </div>
+          </div>
+          <p id="export-status" class="wb-edit-status" role="status"></p>
+
           {% if analysis %}
           <button type="button" id="reanalyze-edited" data-testid="reanalyze-edited"
-                  class="inline-flex items-center gap-2 rounded-full font-medium px-4 py-3 text-sm min-h-[44px] bg-surface text-ink border border-line hover:bg-page transition-colors duration-200 ease-apple active:scale-[0.98] disabled:opacity-50">
+                  class="wb-quiet-action wb-reanalyze text-sm">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-3-6.7"/><path d="M21 4v5h-5"/></svg>
-            导出并重评对比
+            分析修改后的图片
           </button>
           {% endif %}
         </div>
-        <p id="unsaved-hint" class="mt-3 text-xs text-[#946200] hidden">当前有未保存的调整。</p>
-      </div>
-    </div>
-
-    <div>
+      </section>
+      <div id="analysis-controls">
       {% if not analysis %}
-      <div class="bg-surface rounded-card shadow-card p-6">
-        <h2 class="text-lg font-semibold tracking-tight text-ink">开始分析</h2>
-        <p class="mt-1 text-sm text-body">选择拍摄场景与目标（可跳过），OnlyPhoto 会给出优点、问题、重拍与修图建议。</p>
+      <section class="lg-surface rounded-shell wb-inspector" aria-labelledby="analysis-start-heading">
+        <h2 id="analysis-start-heading" class="text-2xl font-semibold tracking-tight text-ink" tabindex="-1">分析照片</h2>
+        <p class="mt-2 text-sm text-body">可以先选场景和想改善的目标，点评会更贴近你的拍摄意图。</p>
         <div class="mt-5 grid gap-4">
           <label class="block">
             <span class="block text-sm font-medium text-ink mb-1.5">拍摄场景</span>
-            <select id="scene-select" data-testid="scene-select" class="w-full bg-page rounded-control text-ink px-4 py-3 focus:outline-none focus:ring-2 focus:ring-accent transition-all duration-200 ease-apple min-h-[44px]">
+            <select id="scene-select" data-testid="scene-select" class="w-full text-ink px-4 py-3 min-h-[44px]">
               {% for s in scene_options %}<option value="{{ s.value }}">{{ s.label }}</option>{% endfor %}
             </select>
           </label>
@@ -143,28 +171,42 @@
             <p class="text-sm font-medium text-ink mb-2">你想改善的目标（可选）</p>
             <div class="flex flex-wrap gap-2">
               {% for g in goal_options %}
-              <button type="button" data-goal="{{ g.value }}" aria-pressed="false" class="px-3 py-1.5 rounded-full text-sm border transition-colors duration-200 bg-surface text-body border-line hover:bg-page">{{ g.label }}</button>
+              <button type="button" data-goal="{{ g.value }}" aria-pressed="false" class="lg-chip wb-chip">{{ g.label }}</button>
               {% endfor %}
             </div>
           </div>
         </div>
         <div class="mt-6">
-          <button type="button" id="start-analysis" data-testid="start-analysis" class="inline-flex items-center justify-center rounded-full font-medium px-6 py-3 min-h-[44px] bg-accent text-white hover:bg-accent-hover transition-colors duration-200 ease-apple active:scale-[0.98] disabled:opacity-50">开始分析</button>
+          <button type="button" id="start-analysis" data-testid="start-analysis" class="lg-btn-accent" aria-describedby="wb-error">开始分析</button>
         </div>
-      </div>
+      </section>
       {% else %}
-      <div>
-        <div class="flex items-center justify-between gap-3 flex-wrap mb-4">
-          <div class="flex items-center gap-2">
+      <section aria-labelledby="analysis-report-heading" class="wb-report">
+        <div class="flex items-start justify-between gap-3 flex-wrap mb-5">
+          <div class="min-w-0">
+            <h2 id="analysis-report-heading" class="text-2xl font-semibold tracking-tight text-ink" tabindex="-1">照片点评</h2>
+            <div class="mt-2 flex flex-wrap items-center gap-2">
             {% if receipt and receipt.mode == 'live' %}
-            <span class="inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-medium bg-[#e6f5ea] text-success">真实调用</span>
+              <span class="lg-badge lg-badge-success">真实调用</span>
             {% else %}
-            <span class="inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-medium bg-[#fff4e5] text-[#946200]">演示模式</span>
+              <span class="lg-badge lg-badge-warn">演示模式</span>
             {% endif %}
-            <span class="text-sm text-muted">{{ receipt.model if receipt else '' }}</span>
+              {% if receipt and receipt.mode == 'live' and receipt.model %}<span class="text-xs text-muted wrap-anywhere">{{ receipt.model }}</span>{% endif %}
+            </div>
           </div>
-          <button type="button" id="reanalyze" data-testid="reanalyze" class="inline-flex items-center justify-center rounded-full font-medium px-4 py-2 text-sm min-h-[40px] bg-surface text-ink border border-line hover:bg-page transition-colors duration-200 ease-apple active:scale-[0.98] disabled:opacity-50">重新分析</button>
+          <button type="button" id="reanalyze" data-testid="reanalyze" class="lg-btn-glass text-sm">重新分析</button>
         </div>
+
+        {% if analysis.firstAction %}
+        <div class="wb-first-action rounded-shell mb-4">
+          <h3 class="flex items-center gap-2 font-semibold">
+            <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" class="shrink-0" aria-hidden="true"><path d="M12 3v4M12 17v4M4.5 12h4M15.5 12h4M6.7 6.7l2.8 2.8M14.5 14.5l2.8 2.8M17.3 6.7l-2.8 2.8M9.5 14.5l-2.8 2.8"/></svg>
+            先做这一件事
+          </h3>
+          <p class="mt-2 text-ink">{{ analysis.firstAction }}</p>
+        </div>
+        {% endif %}
+        <p class="mb-4 text-sm text-body wb-report-summary">{{ analysis.summary }}</p>
 
         {% set score = analysis.score %}
         {% if comparison and score and score.overall is not none %}
@@ -184,7 +226,7 @@
         {% endif %}
 
         {% if score %}
-        <div class="rounded-card border border-line bg-surface p-5" data-testid="score-card">
+        <div class="lg-surface rounded-shell wb-inspector" data-testid="score-card">
           <div class="flex flex-wrap items-center justify-between gap-3">
             <div>
               <p class="text-sm font-medium text-ink">AI 参考评分</p>
@@ -196,14 +238,14 @@
               {% endif %}
             </div>
             <div class="flex items-baseline gap-2">
-              <span class="text-3xl font-semibold tabular-nums text-ink" data-testid="score-overall">{{ score.overall if score.overall is not none else '—' }}</span>
+              <span class="wb-score-number font-semibold tabular-nums text-ink" data-testid="score-overall">{{ score.overall if score.overall is not none else '—' }}</span>
               <span class="text-sm text-muted">/ 100</span>
             </div>
           </div>
           {% if score.summary %}<p class="mt-2 text-sm text-body">{{ score.summary }}</p>{% endif %}
 
           {% if score.dimensions %}
-          <div class="mt-4 grid gap-4 sm:grid-cols-[220px_1fr] sm:items-center">
+          <div class="wb-score-dimensions mt-4 grid gap-4 items-center">
             <div class="flex justify-center">
               <svg id="score-radar" width="220" height="220" viewBox="0 0 220 220" role="img"
                    aria-label="分维度评分雷达图" data-testid="score-radar"></svg>
@@ -211,7 +253,7 @@
             <div class="flex flex-col gap-3">
               {% for d in score.dimensions %}
               <button type="button" data-dimension="{{ d.key }}" data-jump-category="{{ d.key }}"
-                      class="w-full rounded-control px-2 py-1.5 text-left transition-colors duration-200 ease-apple hover:bg-page focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+                      class="w-full min-h-[44px] rounded-control px-2 py-1.5 text-left transition-colors duration-200 ease-apple hover:bg-page focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
                       aria-label="{{ d.label }} {{ d.score }} 分，查看相关建议">
                 <div class="flex items-center justify-between text-sm">
                   <span class="text-body">{{ d.label }}</span>
@@ -232,7 +274,7 @@
             <span class="text-xs text-muted">评分偏好：</span>
             {% for value, label in [('balanced', '均衡'), ('composition', '更看重构图'), ('light', '更看重光线'), ('color', '更看重色彩'), ('subject', '更看重主体')] %}
             <button type="button" data-preference="{{ value }}"
-                    class="rounded-full px-3 py-1 text-xs border transition-colors duration-200 {{ 'bg-accent text-white border-accent' if value == 'balanced' else 'bg-surface text-body border-line hover:bg-page' }}">{{ label }}</button>
+                    class="lg-chip wb-chip" aria-pressed="{{ 'true' if value == score_preference|default('balanced') else 'false' }}">{{ label }}</button>
             {% endfor %}
           </div>
 
@@ -275,25 +317,28 @@
           </p>
           <div class="mt-4 flex flex-wrap gap-2">
             <button type="button" id="export-score-card" data-testid="export-score-card"
-                    class="inline-flex items-center gap-2 rounded-full font-medium px-4 py-2 text-sm min-h-[40px] bg-surface text-ink border border-line hover:bg-page transition-colors duration-200 ease-apple active:scale-[0.98]">
+                    class="lg-btn-glass text-sm">
               <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 16V4"/><path d="m7 9 5-5 5 5"/><path d="M5 20h14"/></svg>
               导出评分卡
             </button>
             <button type="button" id="copy-score-text" data-testid="copy-score-text"
-                    class="inline-flex items-center gap-2 rounded-full font-medium px-4 py-2 text-sm min-h-[40px] bg-surface text-ink border border-line hover:bg-page transition-colors duration-200 ease-apple active:scale-[0.98]">
+                    class="lg-btn-glass text-sm">
               <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a1 1 0 0 1 1-1h9"/></svg>
               复制分享文案
             </button>
-            <span class="self-center text-xs text-muted">PNG 或纯文本，方便对比或分享</span>
           </div>
         </div>
         {% else %}
-        <div class="rounded-card border border-line bg-page p-5 text-sm text-body" data-testid="score-unavailable">
-          演示模式不提供评分（未识别图像内容）。配置真实视觉模型后，会给出分维度评分与加分/扣分依据。
+        <div class="wb-score-note rounded-panel px-4 py-3 text-sm" data-testid="score-unavailable">
+          {% if receipt and receipt.mode == 'live' %}
+          这次分析没有可用的评分。可以查看已有点评，或点击「重新分析」再试一次。
+          {% else %}
+          演示模式未识别照片内容，因此不提供评分。
+          {% endif %}
         </div>
         {% endif %}
 
-        <div id="practice-card" class="mt-4 hidden rounded-card border border-line bg-surface p-5" data-testid="practice-card">
+        <div id="practice-card" class="mt-4 hidden lg-surface rounded-shell wb-inspector" data-testid="practice-card">
           <p class="text-sm font-medium text-ink">接下来可以练什么</p>
           <div id="practice-body" class="mt-2 text-sm text-body"></div>
           <p class="mt-2 text-xs text-muted">
@@ -301,37 +346,22 @@
           </p>
         </div>
 
-        <div class="mt-4 rounded-card bg-page p-5">
-          <p class="text-sm text-body">{{ analysis.summary }}</p>
-          {% if receipt and receipt.mode == 'mock' %}<p class="mt-2 text-xs text-[#946200]">演示模式结果：未实际识别这张照片的具体内容。配置真实视觉模型后可获得针对性点评。</p>{% endif %}
-        </div>
-
-        {% if analysis.firstAction %}
-        <div class="mt-4 rounded-card border border-accent/30 bg-accent/5 p-5">
-          <div class="flex items-center gap-2 text-accent font-medium">
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v4M12 17v4M4.5 12h4M15.5 12h4M6.7 6.7l2.8 2.8M14.5 14.5l2.8 2.8M17.3 6.7l-2.8 2.8M9.5 14.5l-2.8 2.8"/></svg>
-            先做这一件事
-          </div>
-          <p class="mt-2 text-ink">{{ analysis.firstAction }}</p>
-        </div>
-        {% endif %}
-
-        <div class="mt-6 flex gap-1 border-b border-line overflow-x-auto" role="tablist" aria-label="分析分区">
+        <div class="wb-report-tabs lg-track mt-5" role="tablist" aria-label="分析分区">
           {% for tab in [('strengths', '优点'), ('improvements', '可改进处'), ('reshoot', '重拍建议'), ('editing', '修图建议')] %}
-          <button type="button" role="tab" data-tab="{{ tab[0] }}" aria-selected="{{ 'true' if tab[0] == 'improvements' else 'false' }}"
-                  class="tab-button px-4 py-2.5 text-sm whitespace-nowrap border-b-2 -mb-px transition-colors duration-200 {{ 'border-accent text-ink font-medium' if tab[0] == 'improvements' else 'border-transparent text-body hover:text-ink' }}">{{ tab[1] }}</button>
+          <button type="button" role="tab" id="report-tab-{{ tab[0] }}" data-tab="{{ tab[0] }}" aria-selected="{{ 'true' if tab[0] == 'improvements' else 'false' }}"
+                  aria-controls="report-panel-{{ tab[0] }}" tabindex="{{ '0' if tab[0] == 'improvements' else '-1' }}" class="tab-button lg-seg-item">{{ tab[1] }}</button>
           {% endfor %}
         </div>
 
         <div class="mt-5">
           {% for key, findings in [('strengths', analysis.strengths), ('improvements', analysis.improvements)] %}
-          <div data-tab-panel="{{ key }}" class="flex-col gap-4 {{ 'flex' if key == 'improvements' else 'hidden' }}">
+          <div id="report-panel-{{ key }}" data-tab-panel="{{ key }}" role="tabpanel" aria-labelledby="report-tab-{{ key }}" tabindex="0" class="flex-col gap-3 {{ 'flex' if key == 'improvements' else 'hidden' }}">
             {% if findings %}
               {% for f in findings %}
-              <div class="rounded-card border border-line p-5 bg-surface" data-finding="{{ f.id }}">
-                <div class="flex items-start justify-between gap-3">
-                  <h4 class="font-medium text-ink">{{ f.title }}</h4>
-                  <div class="flex flex-wrap items-center gap-2 shrink-0">
+              <article class="lg-surface rounded-card wb-finding" data-finding="{{ f.id }}" tabindex="-1">
+                <div class="wb-finding-heading">
+                  <h3 class="font-semibold text-ink">{{ f.title }}</h3>
+                  <div class="flex flex-wrap items-center gap-1.5">
                     <span class="inline-flex items-center rounded-full px-2.5 py-1 text-xs font-medium bg-page text-body border border-line">{{ category_label.get(f.category, f.category) }}</span>
                     <span class="inline-flex items-center rounded-full px-2.5 py-1 text-xs font-medium {% if priority_tone.get(f.priority) == 'danger' %}bg-[#fdecec] text-danger{% elif priority_tone.get(f.priority) == 'warn' %}bg-[#fff4e5] text-[#946200]{% else %}bg-page text-body border border-line{% endif %}">{{ priority_label.get(f.priority, f.priority) }}</span>
                   </div>
@@ -342,9 +372,9 @@
                 <div class="mt-3 flex flex-wrap items-center gap-2 text-xs">
                   {% if f.requiresReshoot %}<span class="inline-flex items-center rounded-full px-2.5 py-1 text-xs font-medium bg-[#fff4e5] text-[#946200]">需要重拍</span>{% else %}<span class="inline-flex items-center rounded-full px-2.5 py-1 text-xs font-medium bg-[#e6f5ea] text-success">可在当前照片调整</span>{% endif %}
                   {% if f.certainty == 'tentative' %}<span class="inline-flex items-center rounded-full px-2.5 py-1 text-xs font-medium bg-page text-body border border-line">判断不确定</span>{% endif %}
-                  {% if f.region %}<button type="button" class="text-accent hover:underline" data-focus-region="{{ f.id }}">在照片上查看标注</button>{% endif %}
+                  {% if f.region %}<button type="button" class="wb-finding-link studio-inline-link" data-focus-region="{{ f.id }}">在照片上查看标注</button>{% endif %}
                 </div>
-              </div>
+              </article>
               {% endfor %}
             {% else %}
             <p class="text-sm text-body">{{ '这张照片的优点没有把握明确指出，避免强行夸赞。' if key == 'strengths' else '没有需要特别指出的明显问题。' }}</p>
@@ -352,25 +382,25 @@
           </div>
           {% endfor %}
 
-          <div data-tab-panel="reshoot" class="hidden flex-col gap-3">
+          <div id="report-panel-reshoot" data-tab-panel="reshoot" role="tabpanel" aria-labelledby="report-tab-reshoot" tabindex="0" class="hidden flex-col gap-3">
             {% if analysis.reshootSuggestions %}
               {% for s in analysis.reshootSuggestions %}
-              <div class="rounded-card border border-line bg-surface p-4 text-sm text-body">{{ s }}</div>
+              <p class="lg-surface rounded-card px-4 py-3.5 text-sm text-body">{{ s }}</p>
               {% endfor %}
             {% else %}<p class="text-sm text-body">暂时没有必须重拍的建议。</p>{% endif %}
           </div>
 
-          <div data-tab-panel="editing" class="hidden flex-col gap-3">
+          <div id="report-panel-editing" data-tab-panel="editing" role="tabpanel" aria-labelledby="report-tab-editing" tabindex="0" class="hidden flex-col gap-3">
             {% if analysis.editingSuggestions %}
               {% for s in analysis.editingSuggestions %}
-              <div class="rounded-card border border-line bg-surface p-4 text-sm text-body">{{ s }}</div>
+              <p class="lg-surface rounded-card px-4 py-3.5 text-sm text-body">{{ s }}</p>
               {% endfor %}
             {% else %}<p class="text-sm text-body">没有针对当前照片的具体修改建议。</p>{% endif %}
           </div>
         </div>
 
         {% if analysis.uncertainties %}
-        <div class="mt-6 rounded-card border border-line bg-page p-5">
+        <div class="mt-5 wb-score-note rounded-panel p-4">
           <div class="flex items-center gap-2 text-body font-medium">
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4 3 19h18L12 4Z"/><path d="M12 10v4M12 17h.01"/></svg>
             不确定与不能判断的事项
@@ -382,15 +412,15 @@
         {% endif %}
 
         {% if receipt %}
-        <details class="mt-6 text-sm">
-          <summary class="cursor-pointer text-muted hover:text-ink">来源信息（服务端生成）</summary>
-          <dl class="mt-3 grid grid-cols-2 gap-y-2 gap-x-4 text-xs text-muted">
+        <details class="mt-5 border-y border-line text-sm">
+          <summary class="wb-receipt-summary cursor-pointer text-muted hover:text-ink">分析来源与用量</summary>
+          <dl class="wb-receipt-data grid gap-y-2 gap-x-4 pb-4 text-xs text-muted">
             <dt>模式</dt><dd>{{ '真实调用' if receipt.mode == 'live' else '演示模式' }}</dd>
             <dt>供应商</dt><dd>{{ receipt.provider }}</dd>
             <dt>模型</dt><dd>{{ receipt.model or '未知' }}</dd>
             <dt>提示词版本</dt><dd>{{ receipt.promptVersion }}</dd>
             <dt>请求 ID</dt><dd class="break-all">{{ receipt.providerRequestId or '无' }}</dd>
-            <dt>Token 用量</dt><dd>{{ receipt.inputTokens if receipt.inputTokens is not none else '未知' }} / {{ receipt.outputTokens if receipt.outputTokens is not none else '未知' }}</dd>
+            <dt>Token 用量</dt><dd>输入 {{ receipt.inputTokens if receipt.inputTokens is not none else '未知' }} · 输出 {{ receipt.outputTokens if receipt.outputTokens is not none else '未知' }}</dd>
             <dt>生成时间</dt><dd>{{ receipt.generatedAt|ts }}</dd>
           </dl>
         </details>
@@ -404,13 +434,14 @@
         </div>
 
         <div class="mt-6 flex flex-wrap gap-2">
-          <a href="/publish?photoId={{ photo.id }}" class="inline-flex items-center gap-2 rounded-full font-medium px-6 py-3 min-h-[44px] bg-surface text-ink border border-line hover:bg-page transition-colors duration-200 ease-apple active:scale-[0.98]">
+          <a href="/publish?photoId={{ photo.id }}" class="lg-btn-glass text-sm">
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 16V4"/><path d="m7 9 5-5 5 5"/><path d="M5 20h14"/></svg>
             发布到机位
           </a>
         </div>
-      </div>
+      </section>
       {% endif %}
+      </div>
     </div>
   </div>
 

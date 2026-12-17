@@ -1,154 +1,134 @@
-// Notifications page: type filter, mark read, clear read, load more.
+// Keep the selected filter and pagination tied to the last successful response.
 (function () {
-  if (!window.PM) return;
-  const errorEl = document.getElementById('notification-error');
-  const badge = document.getElementById('nav-notification-badge');
+  const PM = window.PM;
   const list = document.getElementById('notification-list');
+  if (!PM || !list) return;
+  const errorEl = document.getElementById('notification-error');
+  const filters = document.querySelectorAll('#notification-filters [data-type]');
+  const actions = document.getElementById('notification-actions');
+  const markAll = document.getElementById('mark-all-read');
+  const clearRead = document.getElementById('clear-read');
   const moreWrap = document.getElementById('notification-more-wrap');
   const moreButton = document.getElementById('notification-more');
-  const filters = document.getElementById('notification-filters');
+  let total = Number(list.dataset.total);
+  let type = '';
+  let pendingLoad = null;
+  let saving = false;
 
-  const state = { type: '', offset: 0, limit: 30, hasMore: false };
-
-  function setError(message) {
-    if (!errorEl) return;
-    errorEl.textContent = message || '';
-    errorEl.classList.toggle('hidden', !message);
+  function updateActions(unread) {
+    PM.updateNotificationBadge(unread);
+    actions.hidden = !total;
+    clearRead.disabled = total <= unread;
+    markAll.disabled = !unread;
   }
 
-  function updateBadge(unread) {
-    if (!badge) return;
-    if (unread > 0) {
-      badge.textContent = unread > 99 ? '99+' : String(unread);
-      badge.classList.remove('hidden');
-    } else {
-      badge.classList.add('hidden');
-    }
+  function selectFilter(value) {
+    filters.forEach(button => button.setAttribute('aria-pressed', String(button.dataset.type === value)));
   }
 
   function itemHtml(item) {
-    const unread = !item.read;
+    const actor = '<a href="/u/' + encodeURIComponent(item.actorId) + '" class="font-medium hover:text-accent">' + PM.escapeHtml(item.actorName) + '</a>';
+    const spot = item.spotId ? ' · <a href="/spots/' + encodeURIComponent(item.spotId) + '" class="text-accent hover:underline">查看机位</a>' : '';
+    const action = item.read ? '' : '<button type="button" class="pm-text-action text-sm" data-mark-read>标为已读</button>';
     return (
-      '<li data-notification-id="' + item.id + '" data-read="' + (item.read ? '1' : '0') + '" class="rounded-card border p-4 flex items-start gap-3 ' +
-      (unread ? 'border-accent/40 bg-accent/5' : 'border-line bg-surface') +
-      '">' +
-      '<span aria-hidden="true" class="mt-0.5 inline-flex h-2 w-2 shrink-0 rounded-full ' + (unread ? 'bg-accent' : 'bg-line') + '"></span>' +
-      '<div class="min-w-0"><p class="text-sm text-ink">' +
-      '<a href="/u/' + item.actorId + '" class="font-medium hover:text-accent">' + window.PM.escapeHtml(item.actorName) + '</a> ' +
-      window.PM.escapeHtml(item.label) +
-      (item.spotId ? ' · <a href="/spots/' + item.spotId + '" class="text-accent hover:underline">查看机位</a>' : '') +
-      '</p><p class="mt-1 text-xs text-muted">' + window.PM.formatDate(item.createdAt) + '</p></div></li>'
+      '<li data-notification-id="' + PM.escapeHtml(item.id) + '" data-read="' + (item.read ? '1' : '0') + '" class="pm-notification lg-surface rounded-panel">' +
+      '<span aria-hidden="true" class="pm-notification-dot"></span>' +
+      '<div class="min-w-0"><p class="text-sm text-ink">' + actor + ' ' + PM.escapeHtml(item.label) + spot + '</p>' +
+      '<p class="mt-1 text-xs text-muted">' + PM.formatDate(item.createdAt) + '</p></div>' + action + '</li>'
     );
   }
 
-  function render(items, append) {
-    if (!append) list.innerHTML = '';
-    if (items.length === 0 && !append) {
-      list.innerHTML = '<li class="text-sm text-muted">没有符合条件的通知。</li>';
-    } else {
-      items.forEach(function (item) {
-        list.insertAdjacentHTML('beforeend', itemHtml(item));
-      });
-    }
-    moreWrap.classList.toggle('hidden', !state.hasMore);
-    bindRows();
-  }
-
-  function bindRows() {
-    list.querySelectorAll('[data-notification-id]').forEach(function (row) {
-      if (row.dataset.bound) return;
-      row.dataset.bound = '1';
-      row.addEventListener('click', async function (event) {
-        if (event.target.closest('a') || row.getAttribute('data-read') === '1') return;
-        try {
-          const res = await window.PM.postJson(
-            '/api/notifications/' + row.getAttribute('data-notification-id') + '/read',
-            {},
-          );
-          row.setAttribute('data-read', '1');
-          row.className = 'rounded-card border p-4 flex items-start gap-3 border-line bg-surface';
-          const dot = row.querySelector('span[aria-hidden="true"]');
-          if (dot) dot.className = 'mt-0.5 inline-flex h-2 w-2 shrink-0 rounded-full bg-line';
-          updateBadge(res.unread);
-        } catch (err) {
-          /* ignore */
-        }
-      });
-    });
-  }
-
-  async function load(append) {
-    setError(null);
-    const params = new URLSearchParams();
-    if (state.type) params.set('type', state.type);
-    params.set('offset', String(append ? state.offset : 0));
-    params.set('limit', String(state.limit));
+  async function load(nextType, append = false) {
+    pendingLoad?.abort();
+    const request = new AbortController();
+    pendingLoad = request;
+    PM.clearError(errorEl);
+    selectFilter(nextType);
+    list.setAttribute('aria-busy', 'true');
+    moreButton.setAttribute('aria-disabled', 'true');
+    if (append) moreButton.textContent = '正在加载…';
+    const offset = append ? list.querySelectorAll('[data-notification-id]').length : 0;
+    const params = new URLSearchParams({ offset, limit: 30 });
+    if (nextType) params.set('type', nextType);
     try {
-      const data = await window.PM.apiFetch('/api/notifications?' + params.toString());
-      const items = data.notifications || [];
-      state.offset = (append ? state.offset : 0) + items.length;
-      state.hasMore = !!data.hasMore;
-      updateBadge(data.unread);
-      render(items, append);
+      const data = await PM.apiFetch('/api/notifications?' + params, { signal: request.signal });
+      if (request.signal.aborted) return;
+      type = nextType;
+      if (!type) total = data.total;
+      updateActions(data.unread);
+      const html = data.notifications.map(itemHtml).join('');
+      if (append) {
+        list.insertAdjacentHTML('beforeend', html);
+        if (document.activeElement === moreButton) list.children[offset]?.querySelector('a')?.focus();
+      } else {
+        const empty = type ? '没有符合条件的通知。' : '还没有通知。';
+        list.innerHTML = html || '<li class="pm-empty lg-surface text-sm text-muted" data-empty-notifications>' + empty + '</li>';
+        PM.animatePanelEnter(list);
+      }
+      moreWrap.hidden = !data.hasMore;
     } catch (err) {
-      setError(err.message);
+      if (request.signal.aborted) return;
+      selectFilter(type);
+      PM.showError(errorEl, err.message);
+    } finally {
+      if (pendingLoad === request) {
+        pendingLoad = null;
+        moreButton.textContent = '加载更多';
+        moreButton.removeAttribute('aria-disabled');
+        list.setAttribute('aria-busy', 'false');
+      }
     }
   }
 
-  if (filters) {
-    filters.querySelectorAll('[data-type]').forEach(function (button) {
-      button.addEventListener('click', function () {
-        state.type = button.getAttribute('data-type');
-        state.offset = 0;
-        filters.querySelectorAll('[data-type]').forEach(function (item) {
-          const active = item.getAttribute('data-type') === state.type;
-          item.className =
-            'inline-flex items-center rounded-full px-3 py-1.5 text-sm border transition-colors duration-200 ' +
-            (active ? 'bg-accent text-white border-accent' : 'bg-surface text-body border-line hover:bg-page');
-        });
-        load(false);
-      });
-    });
+  function markRow(row) {
+    row.dataset.read = '1';
+    const action = row.querySelector('[data-mark-read]');
+    if (action === document.activeElement) row.querySelector('a').focus({ preventScroll: true });
+    action?.remove();
   }
 
-  if (moreButton)
-    moreButton.addEventListener('click', function () {
-      moreButton.disabled = true;
-      load(true).finally(function () {
-        moreButton.disabled = false;
-      });
-    });
-
-  const markAll = document.getElementById('mark-all-read');
-  if (markAll)
-    markAll.addEventListener('click', async function () {
-      try {
-        const res = await window.PM.postJson('/api/notifications/read', {});
-        list.querySelectorAll('[data-notification-id]').forEach(function (row) {
-          row.setAttribute('data-read', '1');
-          row.className = 'rounded-card border p-4 flex items-start gap-3 border-line bg-surface';
-          const dot = row.querySelector('span[aria-hidden="true"]');
-          if (dot) dot.className = 'mt-0.5 inline-flex h-2 w-2 shrink-0 rounded-full bg-line';
-        });
-        updateBadge(res.unread);
-      } catch (err) {
-        setError(err.message);
+  async function save(path, row) {
+    if (saving || pendingLoad) return;
+    const clearing = path === 'clear-read';
+    if (clearing && !window.confirm('清空所有已读通知？')) return;
+    saving = true;
+    PM.clearError(errorEl);
+    list.setAttribute('aria-busy', 'true');
+    try {
+      const result = await PM.postJson('/api/notifications/' + path, {});
+      if (clearing) {
+        total = result.unread;
+        list.querySelectorAll('[data-read="1"]').forEach(item => item.remove());
+        moreWrap.hidden = true;
+      } else if (row) {
+        markRow(row);
+      } else {
+        list.querySelectorAll('[data-read="0"]').forEach(markRow);
       }
-    });
-
-  const clearRead = document.getElementById('clear-read');
-  if (clearRead)
-    clearRead.addEventListener('click', async function () {
-      if (!window.confirm('清空所有已读通知？')) return;
-      try {
-        const res = await window.PM.postJson('/api/notifications/clear-read', {});
-        updateBadge(res.unread);
-        await load(false);
-      } catch (err) {
-        setError(err.message);
+      if (actions.contains(document.activeElement)) {
+        document.querySelector('#notification-filters [aria-pressed="true"]').focus();
       }
-    });
+      updateActions(result.unread);
+      if (clearing) await load(type);
+    } catch (err) {
+      PM.showError(errorEl, err.message);
+    } finally {
+      saving = false;
+      list.setAttribute('aria-busy', 'false');
+    }
+  }
 
-  // The server rendered the first page; wire up the existing rows.
-  bindRows();
+  filters.forEach(button => button.addEventListener('click', () => {
+    if (!saving) load(button.dataset.type);
+  }));
+  moreButton.addEventListener('click', () => {
+    if (!saving && !pendingLoad) load(type, true);
+  });
+  list.addEventListener('click', event => {
+    const row = event.target.closest('[data-read="0"]');
+    if (row && !event.target.closest('a')) save(encodeURIComponent(row.dataset.notificationId) + '/read', row);
+  });
+  markAll.addEventListener('click', () => save('read'));
+  clearRead.addEventListener('click', () => save('clear-read'));
+  updateActions(Number(list.dataset.unread));
 })();

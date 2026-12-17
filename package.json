@@ -4,6 +4,7 @@
   "private": true,
   "description": "OnlyPhoto Android shell (Capacitor): loads the deployed web app in a native WebView.",
   "scripts": {
+    "css:build": "node scripts/build_css.mjs",
     "cap:sync": "cap sync android",
     "android:open": "cap open android",
     "android:build": "cd android && gradlew assembleDebug"

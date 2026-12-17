@@ -1,24 +1,22 @@
 // Workbench: tabs, analysis, edit preview/export.
 (function () {
   const photo = window.PM_PHOTO;
-  if (!photo || !window.PM || !window.PM.edit) return;
+  const workspace = document.querySelector('.workbench-grid');
+  if (!photo || !workspace || !window.PM || !window.PM.edit) return;
 
-  // Bound the sticky column to the space actually visible below its current top.
-  const previewColumn = document.querySelector('.workbench-preview');
-  if (previewColumn) {
-    let frame = 0;
-    function sizePreviewColumn() {
-      frame = 0;
-      const top = Math.max(80, previewColumn.getBoundingClientRect().top);
-      previewColumn.style.setProperty('--preview-height', Math.max(0, window.innerHeight - top - 16) + 'px');
-    }
-    function schedulePreviewSize() {
-      if (!frame) frame = requestAnimationFrame(sizePreviewColumn);
-    }
-    window.addEventListener('scroll', schedulePreviewSize, { passive: true });
-    window.addEventListener('resize', schedulePreviewSize);
-    sizePreviewColumn();
+  let resizeFrame = 0;
+  function sizeWorkspace() {
+    resizeFrame = 0;
+    const top = Math.max(80, workspace.getBoundingClientRect().top);
+    workspace.style.setProperty('--workspace-height', Math.max(240, window.innerHeight - top - 16) + 'px');
   }
+  function scheduleWorkspaceSize() {
+    if (!resizeFrame) resizeFrame = requestAnimationFrame(sizeWorkspace);
+  }
+  window.addEventListener('scroll', scheduleWorkspaceSize, { passive: true });
+  window.addEventListener('resize', scheduleWorkspaceSize);
+  if (typeof ResizeObserver !== 'undefined') new ResizeObserver(scheduleWorkspaceSize).observe(workspace);
+  sizeWorkspace();
 
   const edit = window.PM.edit;
   const errorEl = document.getElementById('wb-error');
@@ -27,39 +25,63 @@
   let editMode = false;
 
   function setError(message) {
-    errorEl.textContent = message || '';
-    errorEl.classList.toggle('hidden', !message);
+    if (message) window.PM.showError(errorEl, message);
+    else window.PM.clearError(errorEl);
   }
 
   // ---- tabs ----
+  const tabs = Array.from(document.querySelectorAll('.tab-button'));
   function activateTab(key) {
-    document.querySelectorAll('.tab-button').forEach(function (b) {
-      const active = b.getAttribute('data-tab') === key;
-      b.setAttribute('aria-selected', active ? 'true' : 'false');
-      b.className =
-        'tab-button px-4 py-2.5 text-sm whitespace-nowrap border-b-2 -mb-px transition-colors duration-200 ' +
-        (active ? 'border-accent text-ink font-medium' : 'border-transparent text-body hover:text-ink');
+    tabs.forEach(function (button) {
+      const active = button.dataset.tab === key;
+      button.setAttribute('aria-selected', String(active));
+      button.tabIndex = active ? 0 : -1;
     });
+    window.PM.syncPill(tabs[0]);
     document.querySelectorAll('[data-tab-panel]').forEach(function (panel) {
-      panel.classList.toggle('hidden', panel.getAttribute('data-tab-panel') !== key);
-      panel.classList.toggle('flex', panel.getAttribute('data-tab-panel') === key);
+      const selected = panel.dataset.tabPanel === key;
+      panel.classList.toggle('flex', selected);
+      window.PM.togglePanel(panel, selected);
     });
   }
 
-  document.querySelectorAll('.tab-button').forEach(function (button) {
+  tabs.forEach(function (button, index) {
     button.addEventListener('click', function () {
-      activateTab(button.getAttribute('data-tab'));
+      activateTab(button.dataset.tab);
+    });
+    button.addEventListener('keydown', function (event) {
+      const next = {
+        ArrowRight: (index + 1) % tabs.length,
+        ArrowLeft: (index + tabs.length - 1) % tabs.length,
+        Home: 0,
+        End: tabs.length - 1,
+      }[event.key];
+      if (next === undefined) return;
+      event.preventDefault();
+      activateTab(tabs[next].dataset.tab);
+      tabs[next].focus();
     });
   });
+
+  function focusAndScroll(target) {
+    target.focus({ preventScroll: true });
+    target.scrollIntoView({ behavior: window.PM.prefersReducedMotion() ? 'instant' : 'smooth', block: 'center' });
+  }
+
+  function highlightFinding(id) {
+    document.querySelectorAll('[data-finding]').forEach(function (row) {
+      row.dataset.selected = String(row.dataset.finding === id);
+    });
+  }
 
   document.querySelectorAll('[data-focus-region]').forEach(function (button) {
     button.addEventListener('click', function () {
       const id = button.getAttribute('data-focus-region');
-      document.querySelectorAll('[data-finding]').forEach(function (row) {
-        row.classList.toggle('bg-page', row.getAttribute('data-finding') === id);
-      });
-      const box = document.querySelector('[data-region="' + id + '"]');
-      if (box) box.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      const box = document.querySelector('[data-region="' + CSS.escape(id) + '"]');
+      if (!box) return;
+      if (editMode) toggleButton.click();
+      showRegionDetail(box, findingById(id));
+      focusAndScroll(box);
     });
   });
 
@@ -82,9 +104,11 @@
   function hideRegionDetail() {
     if (!regionDetail) return;
     regionDetail.classList.add('hidden');
+    if (regionHint) regionHint.classList.remove('hidden');
+    highlightFinding(null);
     document.querySelectorAll('.region-box').forEach(function (box) {
       box.classList.remove('region-box-active');
-      box.style.boxShadow = '';
+      box.setAttribute('aria-pressed', 'false');
     });
   }
 
@@ -126,17 +150,21 @@
         : '') +
       '<button type="button" id="region-detail-more" class="mt-3 text-xs text-accent hover:underline">查看完整点评 →</button>';
     regionDetail.classList.remove('hidden');
+    window.PM.animatePanelEnter(regionDetail);
+    highlightFinding(finding.id);
     if (regionHint) regionHint.classList.add('hidden');
 
     document.querySelectorAll('.region-box').forEach(function (item) {
       const active = item === box;
       item.classList.toggle('region-box-active', active);
-      item.style.boxShadow = active ? '0 0 0 3px rgba(0,113,227,0.45)' : '';
-      item.style.background = active ? 'rgba(0,113,227,0.22)' : '';
+      item.setAttribute('aria-pressed', String(active));
     });
 
     const close = regionDetail.querySelector('#region-detail-close');
-    if (close) close.addEventListener('click', hideRegionDetail);
+    if (close) close.addEventListener('click', function () {
+      hideRegionDetail();
+      box.focus();
+    });
     const more = regionDetail.querySelector('#region-detail-more');
     if (more)
       more.addEventListener('click', function () {
@@ -145,7 +173,7 @@
   }
 
   function focusFinding(id) {
-    const row = document.querySelector('[data-finding="' + id + '"]');
+    const row = document.querySelector('[data-finding="' + CSS.escape(id) + '"]');
     if (!row) return;
     const panel = row.closest('[data-tab-panel]');
     if (panel) {
@@ -153,8 +181,8 @@
       // "click outside" handler and immediately close the annotation popover.
       activateTab(panel.getAttribute('data-tab-panel'));
     }
-    row.scrollIntoView({ behavior: 'smooth', block: 'center' });
-    row.classList.add('bg-page');
+    highlightFinding(id);
+    focusAndScroll(row);
   }
   window.PM_focusFinding = focusFinding;
 
@@ -180,9 +208,6 @@
       else goals.push(value);
       const active = goals.indexOf(value) >= 0;
       button.setAttribute('aria-pressed', active ? 'true' : 'false');
-      button.className =
-        'px-3 py-1.5 rounded-full text-sm border transition-colors duration-200 ' +
-        (active ? 'bg-accent text-white border-accent' : 'bg-surface text-body border-line hover:bg-page');
     });
   });
 
@@ -191,8 +216,11 @@
     const scene = sceneEl ? sceneEl.value : 'auto';
     setError(null);
     const button = force ? document.getElementById('reanalyze') : document.getElementById('start-analysis');
+    const label = button && button.textContent;
+    if (button && button.getAttribute('aria-busy') === 'true') return;
     if (button) {
-      button.disabled = true;
+      button.setAttribute('aria-disabled', 'true');
+      button.setAttribute('aria-busy', 'true');
       button.textContent = force ? '重新分析中…' : '正在分析…';
     }
     try {
@@ -202,6 +230,7 @@
         force: !!force,
       });
       if (result.status === 'succeeded' || result.status === 'processing') {
+        window.scrollTo({ top: 0, behavior: 'instant' });
         window.location.reload();
         return;
       }
@@ -210,8 +239,9 @@
       setError(err.message);
     }
     if (button) {
-      button.disabled = false;
-      button.textContent = force ? '重新分析' : '开始分析';
+      button.removeAttribute('aria-disabled');
+      button.removeAttribute('aria-busy');
+      button.textContent = label;
     }
   }
   const startButton = document.getElementById('start-analysis');
@@ -222,46 +252,78 @@
   // ---- editing ----
   const viewPanel = document.getElementById('view-panel');
   const editPanel = document.getElementById('edit-panel');
+  const viewer = editPanel.closest('.wb-viewer');
+  const sourceRatio = Number(viewer.style.getPropertyValue('--image-width-ratio'));
   const editControls = document.getElementById('edit-controls');
+  const inspector = document.getElementById('workbench-inspector');
+  const analysisControls = document.getElementById('analysis-controls');
   const canvas = document.getElementById('edit-canvas');
   const originalImage = document.getElementById('original-image');
   const compareButton = document.getElementById('toggle-compare');
   const toggleButton = document.getElementById('toggle-edit');
   const toggleLabel = document.getElementById('toggle-edit-label');
+  const saveStatus = document.getElementById('unsaved-hint');
+  const exportStatus = document.getElementById('export-status');
   let showOriginal = false;
+  let saving = false;
+  let exporting = false;
+
+  function updateStatus(element, message, state) {
+    element.dataset.state = state;
+    element.textContent = message;
+  }
+
+  function updateSaveStatus() {
+    if (saving) return;
+    const changed = JSON.stringify(recipe) !== JSON.stringify(savedRecipe);
+    if (changed) updateStatus(saveStatus, '有未保存的调整', 'dirty');
+    else if (saveStatus.dataset.state === 'dirty') updateStatus(saveStatus, '', '');
+  }
 
   function syncSliders() {
+    const crop = recipe.crop;
+    const frameRatio = crop ? Math.min(sourceRatio, sourceRatio * crop.width / crop.height) : sourceRatio;
+    viewer.style.setProperty('--edit-frame-ratio', frameRatio);
     document.querySelectorAll('[data-slider]').forEach(function (input) {
       const key = input.getAttribute('data-slider');
       const value = recipe[key];
       input.value = value;
       const label = document.querySelector('[data-value="' + key + '"]');
-      if (label) label.textContent = value;
+      if (label) label.textContent = (value > 0 ? '+' : '') + value + (key === 'exposureEv' ? ' EV' : '');
     });
     const sliders = document.getElementById('crop-sliders');
-    if (recipe.crop) {
+    if (sliders && recipe.crop) {
       sliders.classList.remove('hidden');
       sliders.querySelectorAll('[data-crop]').forEach(function (input) {
         const key = input.getAttribute('data-crop');
         const percent = Math.round(recipe.crop[key] * 100);
         input.value = percent;
         const label = document.querySelector('[data-crop-value="' + key + '"]');
-        if (label) label.textContent = percent;
+        if (label) label.textContent = percent + '%';
       });
-    } else {
+    } else if (sliders) {
       sliders.classList.add('hidden');
     }
-    const hint = document.getElementById('unsaved-hint');
-    if (hint) hint.classList.toggle('hidden', JSON.stringify(recipe) === JSON.stringify(savedRecipe));
+    window.PM.syncAllRanges(editControls);
+    updateSaveStatus();
   }
 
-  async function redraw() {
-    if (!canvas) return;
-    try {
-      await edit.renderToCanvas(canvas, photo.mediaUrl, recipe);
-    } catch (err) {
-      setError(err.message);
-    }
+  let previewFrame = 0;
+  let previewDirty = false;
+  function redraw() {
+    previewDirty = true;
+    if (previewFrame) return;
+    previewFrame = requestAnimationFrame(async function () {
+      previewDirty = false;
+      try {
+        if (editMode) await edit.renderToCanvas(canvas, photo.mediaUrl, recipe, 1440);
+      } catch (err) {
+        setError(err.message);
+      } finally {
+        previewFrame = 0;
+        if (previewDirty) redraw();
+      }
+    });
   }
 
   document.querySelectorAll('[data-slider]').forEach(function (input) {
@@ -289,7 +351,7 @@
   const cropSuggest = document.getElementById('crop-suggest');
   if (cropSuggest)
     cropSuggest.addEventListener('click', function () {
-      recipe.crop = window.PM_RECOMMENDED_CROP;
+      recipe.crop = edit.normalizeCrop(window.PM_RECOMMENDED_CROP);
       syncSliders();
       redraw();
     });
@@ -497,9 +559,7 @@
     window.PM.putJson('/api/me/preferences', { scorePreference: key }).catch(function () {});
     document.querySelectorAll('[data-preference]').forEach(function (button) {
       const active = button.getAttribute('data-preference') === key;
-      button.className =
-        'rounded-full px-3 py-1 text-xs border transition-colors duration-200 ' +
-        (active ? 'bg-accent text-white border-accent' : 'bg-surface text-body border-line hover:bg-page');
+      button.setAttribute('aria-pressed', String(active));
     });
     recomputeOverall();
   }
@@ -895,63 +955,110 @@
   const saveButton = document.getElementById('save-recipe');
   if (saveButton)
     saveButton.addEventListener('click', async function () {
-      setError(null);
-      saveButton.disabled = true;
+      if (saving) return;
+      saving = true;
+      saveButton.setAttribute('aria-disabled', 'true');
+      saveButton.setAttribute('aria-busy', 'true');
+      updateStatus(saveStatus, '正在保存…', 'pending');
       try {
-        await window.PM.putJson('/api/photos/' + photo.id + '/recipe', recipe);
-        savedRecipe = JSON.parse(JSON.stringify(recipe));
-        syncSliders();
+        const submitted = edit.normalizeRecipe(recipe);
+        await window.PM.putJson('/api/photos/' + photo.id + '/recipe', submitted);
+        savedRecipe = submitted;
+        saving = false;
+        updateStatus(saveStatus, '方案已保存', 'success');
+        updateSaveStatus();
       } catch (err) {
-        setError(err.message);
+        updateStatus(saveStatus, err.message, 'error');
+      } finally {
+        saving = false;
+        saveButton.removeAttribute('aria-disabled');
+        saveButton.removeAttribute('aria-busy');
       }
-      saveButton.disabled = false;
     });
 
-  async function doExport(type) {
+  async function renderExport(type, settings = edit.normalizeRecipe(recipe)) {
+    const output = document.createElement('canvas');
     try {
-      const blob = await edit.exportCanvas(canvas, type);
+      await edit.renderToCanvas(output, photo.mediaUrl, settings);
+      return await edit.exportCanvas(output, type);
+    } finally {
+      output.width = 0;
+      output.height = 0;
+    }
+  }
+
+  const jpegButton = document.getElementById('export-jpeg');
+  const webpButton = document.getElementById('export-webp');
+  const reanalyzeEdited = document.getElementById('reanalyze-edited');
+  const exportActions = [jpegButton, webpButton, reanalyzeEdited].filter(Boolean);
+  let uploadedComparison;
+
+  function setExporting(active) {
+    exporting = active;
+    exportActions.forEach(function (button) {
+      if (active) button.setAttribute('aria-disabled', 'true');
+      else button.removeAttribute('aria-disabled');
+    });
+  }
+
+  async function doExport(type, label) {
+    if (exporting) return;
+    setExporting(true);
+    updateStatus(exportStatus, '正在导出 ' + label + '…', 'pending');
+    try {
+      const blob = await renderExport(type);
       const ext = type === 'image/jpeg' ? 'jpg' : 'webp';
       edit.downloadBlob(blob, 'onlyphoto-' + photo.id.slice(0, 8) + '.' + ext);
+      updateStatus(exportStatus, '已生成 ' + label + ' 下载', 'success');
     } catch (err) {
-      setError('导出失败，请重试');
+      updateStatus(exportStatus, '导出失败，请重试', 'error');
+    } finally {
+      setExporting(false);
     }
   }
   // ---- export the edited image, analyse it, and compare scores side by side ----
-  const reanalyzeEdited = document.getElementById('reanalyze-edited');
   if (reanalyzeEdited)
     reanalyzeEdited.addEventListener('click', async function () {
-      if (!window.confirm('将对编辑后的图片重新分析一次（会消耗一次真实分析额度），继续？')) return;
-      reanalyzeEdited.disabled = true;
-      const label = reanalyzeEdited.textContent;
-      reanalyzeEdited.textContent = '正在处理…';
-      setError(null);
+      if (exporting || !window.confirm('将保存一份修改后的照片并再次分析，继续吗？')) return;
+      setExporting(true);
       try {
-        const blob = await edit.exportCanvas(canvas, 'image/jpeg');
-        const form = new FormData();
-        form.append('file', new File([blob], 'edited-' + Date.now() + '.jpg', { type: 'image/jpeg' }));
-        const uploaded = await window.PM.apiFetch('/api/photos', { method: 'POST', body: form });
+        const settings = edit.normalizeRecipe(recipe);
+        const signature = JSON.stringify(settings);
+        if (!uploadedComparison || uploadedComparison.signature !== signature) {
+          updateStatus(exportStatus, '正在准备修改后的照片…', 'pending');
+          const blob = await renderExport('image/jpeg', settings);
+          const form = new FormData();
+          form.append('file', new File([blob], 'edited-' + Date.now() + '.jpg', { type: 'image/jpeg' }));
+          const response = await window.PM.apiFetch('/api/photos', { method: 'POST', body: form });
+          uploadedComparison = { id: response.photo.id, signature };
+        }
         const meta = window.PM_ANALYSIS_META || {};
-        await window.PM.postJson('/api/photos/' + uploaded.photo.id + '/analysis', {
+        updateStatus(exportStatus, '正在分析修改后的照片…', 'pending');
+        const result = await window.PM.postJson('/api/photos/' + uploadedComparison.id + '/analysis', {
           scene: meta.scene || 'auto',
           goals: meta.goals || [],
           force: false,
         });
-        window.location.href = '/studio/' + uploaded.photo.id + '?compare=' + photo.id;
+        if (result.status !== 'succeeded' && result.status !== 'processing') {
+          const message = (result.error && result.error.message) || '分析失败';
+          updateStatus(exportStatus, '修改后的照片已保存。' + message, 'error');
+          return;
+        }
+        window.location.href = '/studio/' + uploadedComparison.id + '?compare=' + photo.id;
       } catch (err) {
-        setError(err.message);
-        reanalyzeEdited.disabled = false;
-        reanalyzeEdited.textContent = label;
+        updateStatus(exportStatus, err.message, 'error');
+      } finally {
+        setExporting(false);
       }
     });
 
-  const jpegButton = document.getElementById('export-jpeg');
-  if (jpegButton) jpegButton.addEventListener('click', function () { doExport('image/jpeg'); });
-  const webpButton = document.getElementById('export-webp');
-  if (webpButton) webpButton.addEventListener('click', function () { doExport('image/webp'); });
+  if (jpegButton) jpegButton.addEventListener('click', function () { doExport('image/jpeg', 'JPEG'); });
+  if (webpButton) webpButton.addEventListener('click', function () { doExport('image/webp', 'WebP'); });
 
   if (compareButton)
     compareButton.addEventListener('click', function () {
       showOriginal = !showOriginal;
+      compareButton.setAttribute('aria-pressed', String(showOriginal));
       compareButton.textContent = showOriginal ? '查看修改预览' : '对比原图';
       const label = document.getElementById('edit-mode-label');
       if (label) label.textContent = showOriginal ? '原图' : '修改预览';
@@ -960,16 +1067,26 @@
     });
 
   if (toggleButton)
-    toggleButton.addEventListener('click', function () {
+    toggleButton.addEventListener('click', function (event) {
       editMode = !editMode;
       if (editMode) hideRegionDetail();
-      viewPanel.classList.toggle('hidden', editMode);
-      editPanel.classList.toggle('hidden', !editMode);
-      editControls.classList.toggle('hidden', !editMode);
-      toggleLabel.textContent = editMode ? '查看点评' : '编辑预览';
+      workspace.dataset.mode = editMode ? 'edit' : 'review';
+      inspector.classList.toggle('lg-surface', editMode);
+      sizeWorkspace();
+      toggleButton.setAttribute('aria-expanded', String(editMode));
+      window.PM.togglePanel(viewPanel, !editMode);
+      window.PM.togglePanel(editPanel, editMode);
+      window.PM.togglePanel(editControls, editMode);
+      window.PM.togglePanel(analysisControls, !editMode);
+      toggleLabel.textContent = editMode ? (window.PM_HAS_ANALYSIS ? '返回点评' : '返回分析') : '编辑预览';
       if (editMode) {
+        inspector.scrollTop = 0;
         syncSliders();
         redraw();
+      }
+      if (event.detail === 0 && event.isTrusted) {
+        const heading = editMode ? document.getElementById('edit-controls-heading') : analysisControls.querySelector('h2');
+        if (heading) heading.focus({ preventScroll: true });
       }
     });
 
